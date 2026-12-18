@@ -2101,6 +2101,48 @@ body:has(#ankiSimplePublisher button) #ankiSimplePublisher {display:block!import
   <!-- Main Container -->
   <main class="flex-1 max-w-6xl w-full mx-auto p-4 md:p-6 pb-24 transition-all duration-300" id="mainContainer">
     
+<style>
+#gc-panel{border:1px solid #506296;border-radius:16px;margin:12px 0 16px;padding:14px;background:#101c34;color:#ecf2ff;font-size:14px;line-height:1.5}
+#gc-panel summary{cursor:pointer;font-weight:650}
+#gc-panel{padding:0 12px;margin:4px 0 12px;border-color:#344967}
+#gc-settings>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px}
+#gc-settings>summary::-webkit-details-marker{display:none}
+#gc-settings .settings-label{font-weight:600;font-size:13px;color:#c9d7f7;white-space:nowrap}
+#gc-settings .settings-label:after{content:' ⌄'}
+#gc-settings[open] .settings-label:after{content:' ⌃'}
+#gc-settings[open]{padding-bottom:12px}
+#gc-settings>details{margin:10px 0}
+#gc-status{display:block;color:#89ede0;margin:5px 0;font-size:13px;overflow-wrap:anywhere}
+#gc-panel p{color:#c4d1eb;margin:8px 0}
+#gc-panel button,#gc-panel select{padding:9px 12px;border:1px solid #58678b;background:#243452;color:white;border-radius:9px;margin:4px 4px 4px 0;max-width:100%;font:inherit}
+#gc-panel button:disabled{opacity:.5}
+#gc-panel #gc-new,#gc-panel #gc-open{background:#5146cf}
+#gc-panel [hidden]{display:none!important}
+#gc-panel button:disabled{opacity:.45}#gc-panel select{display:block;width:100%}#gc-panel a{color:#b6caff;text-decoration:underline}
+#gc-frame{width:100%;height:220px;border:0;display:block;margin-top:10px;color-scheme:dark}
+</style>
+<section id="gc-panel" aria-label="Private deck sync">
+<details id="gc-settings">
+<summary><span id="gc-status" role="status">Checking sync…</span><span class="settings-label">Settings</span></summary>
+<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button id="gc-install">Install app</button><span id="gc-offline" role="status">Preparing offline study…</span></div>
+<p id="gc-badge">Private GitHub library</p>
+<iframe id="gc-frame" title="Private GitHub session" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+<div hidden id="gc-tools">
+<label><input type="checkbox" id="gc-auto"> Automatically open trusted shared decks here</label>
+<div id="gc-openBox"><label>Available decks <select id="gc-remote"></select></label><button id="gc-open">Open on this device</button></div>
+<div id="gc-linked"><label>Linked decks <select id="gc-active"></select></label>
+<p id="gc-detail"></p><button id="gc-recover" hidden>Keep both versions</button><button id="gc-save">Rebuild full snapshot</button></div>
+<button id="gc-check">Check now</button><button id="gc-stars">Enable Starred Cards sync</button>
+<details><summary>Share another deck</summary><p id="gc-none">Create or import a regular deck with cards first.</p>
+<select id="gc-list" aria-label="Local source deck"></select><button id="gc-new">Create shared copy</button>
+<p>Only the copy syncs. Use trusted cards without sensitive information. Git retains prior versions. Maximum uncompressed snapshot size is 64 MiB.</p></details>
+</div>
+<details><summary>Connection and recovery</summary>
+<p>V29 stores an encrypted credential and its browser key on this device. Use only on a trusted browser. Anyone or any script with access to this site’s storage could use that credential. Clearing site data removes local decks and trust. Forget this device removes automatic access here only. V28 and other paired browsers keep their credentials. To revoke the shared credential everywhere, use <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener noreferrer">GitHub settings</a>.</p>
+<p>Keep only one library tab open across V27, V28 and V29. Saved edits queue after 0.4 seconds. Return to Decks to receive changes and wait for a green check before closing. Every five updates become a verified checkpoint. Older files remain in GitHub for recovery.</p>
+<p>This browser shares decks with <a href="../v27.html">V27</a>. <a href="../">V26</a> stays separate. Shared decks open automatically by default. If this device has its own stars, use Open shared Starred Cards to keep a local recovery copy. Offline study uses locally saved cards. Reconnect to send changes. <a href="../v28/">V28</a> remains available.</p>
+</details>
+<details><summary>Backup, files and tests</summary>
     <!-- Browser edition notice: no native iCloud bridge is present on GitHub Pages. -->
     <section id="ankiWebEditionNotice" class="mb-4 rounded-2xl border border-indigo-500/30 bg-slate-800/80 p-3 text-sm text-slate-200" aria-label="Web edition and local storage">
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -2121,41 +2163,19 @@ body:has(#ankiSimplePublisher button) #ankiSimplePublisher {display:block!import
       <button type="button" class="rounded-lg bg-indigo-600 px-3 py-2 text-white" onclick="AnkiSyncJournal.runPreviewTest()">Run local test</button>
       <output id="v26result" style="display:block;white-space:pre-line;margin-top:8px" aria-live="polite"></output>
     </details>
-<style>
-#gc-panel{border:1px solid #506296;border-radius:16px;margin:12px 0 16px;padding:14px;background:#101c34;color:#ecf2ff;font-size:14px;line-height:1.5}
-#gc-panel summary{cursor:pointer;font-weight:650}
-#gc-status{display:block;color:#89ede0;margin:5px 0;font-size:13px;overflow-wrap:anywhere}
-#gc-panel p{color:#c4d1eb;margin:8px 0}
-#gc-panel button,#gc-panel select{padding:9px 12px;border:1px solid #58678b;background:#243452;color:white;border-radius:9px;margin:4px 4px 4px 0;max-width:100%;font:inherit}
-#gc-panel button:disabled{opacity:.5}
-#gc-panel #gc-new,#gc-panel #gc-open{background:#5146cf}
-#gc-panel [hidden]{display:none!important}
-#gc-panel button:disabled{opacity:.45}#gc-panel select{display:block;width:100%}#gc-panel a{color:#b6caff;text-decoration:underline}
-#gc-frame{width:100%;height:220px;border:0;display:block;margin-top:10px;color-scheme:dark}
-</style>
-<section id="gc-panel" aria-label="Private deck sync">
-<details open>
-<summary>Private sync · V29</summary>
-<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button id="gc-install">Install app</button><span id="gc-offline" role="status">Preparing offline study…</span></div>
-<p id="gc-badge">Private GitHub library</p>
-<iframe id="gc-frame" title="Private GitHub session" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
-<div hidden id="gc-tools">
-<label><input type="checkbox" id="gc-auto"> Automatically open trusted shared decks here</label>
-<div id="gc-openBox"><label>Available decks <select id="gc-remote"></select></label><button id="gc-open">Open on this device</button></div>
-<div id="gc-linked"><label>Linked decks <select id="gc-active"></select></label>
-<p id="gc-detail"></p><button id="gc-recover" hidden>Keep both versions</button><button id="gc-save">Rebuild full snapshot</button></div>
-<button id="gc-check">Check now</button><button id="gc-stars">Enable Starred Cards sync</button>
-<details><summary>Share another deck</summary><p id="gc-none">Create or import a regular deck with cards first.</p>
-<select id="gc-list" aria-label="Local source deck"></select><button id="gc-new">Create shared copy</button>
-<p>Only the copy syncs. Use trusted cards without sensitive information. Git retains prior versions. Maximum uncompressed snapshot size is 64 MiB.</p></details>
-</div>
-<details><summary>Connection and recovery</summary>
-<p>V29 stores an encrypted credential and its browser key on this device. Use only on a trusted browser. Anyone or any script with access to this site’s storage could use that credential. Clearing site data removes local decks and trust. Forget this device removes automatic access here only. V28 and other paired browsers keep their credentials. To revoke the shared credential everywhere, use <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener noreferrer">GitHub settings</a>.</p>
-<p>Keep only one library tab open across V27, V28 and V29. Saved edits queue after 0.4 seconds. Return to Decks to receive changes and wait for a green check before closing. Every five updates become a verified checkpoint. Older files remain in GitHub for recovery.</p>
-<p>This browser shares decks with <a href="../v27.html">V27</a>. <a href="../">V26</a> stays separate. Enable Starred Cards manually on each device. Offline study uses locally saved cards. Reconnect to send changes. <a href="../v28/">V28</a> remains available.</p>
+      <!-- Device-local permissions: choosing a shared iCloud/Anki directory on
+           each desktop is a one-time user grant, never a transferable link. -->
+      <div id="ankiSourceFolderPanel" class="flex flex-wrap items-center gap-2 text-xs text-slate-400 bg-slate-800/40 border border-slate-700/60 rounded-xl px-3 py-2">
+        <i class="fa-solid fa-folder-open text-indigo-400" aria-hidden="true"></i>
+        <span id="ankiSourceFolderStatus" class="flex-1 min-w-[180px]">Anki folder connection</span>
+        <button type="button" onclick="ankiConnectSourceFolder()" class="px-3 py-1.5 rounded-lg border border-indigo-500/40 bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20">Connect Anki Folder</button>
+        <button type="button" onclick="ankiRestoreSavedFileAccess()" class="px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20">Restore Access</button>
+      </div>
+
 </details>
+
 </details>
-<output id="gc-status" aria-live="polite">Connect to your private library.</output>
+
 </section>
     <!-- Tab Navigation Bar -->
     <div id="appTabBar" class="flex bg-slate-800/90 p-1.5 rounded-2xl border border-slate-700/60 mb-6 shadow-lg overflow-x-auto transition-all duration-300">
@@ -2201,15 +2221,6 @@ body:has(#ankiSimplePublisher button) #ankiSimplePublisher {display:block!import
         </div>
       </div>
 
-
-      <!-- Device-local permissions: choosing a shared iCloud/Anki directory on
-           each desktop is a one-time user grant, never a transferable link. -->
-      <div id="ankiSourceFolderPanel" class="flex flex-wrap items-center gap-2 text-xs text-slate-400 bg-slate-800/40 border border-slate-700/60 rounded-xl px-3 py-2">
-        <i class="fa-solid fa-folder-open text-indigo-400" aria-hidden="true"></i>
-        <span id="ankiSourceFolderStatus" class="flex-1 min-w-[180px]">Anki folder connection</span>
-        <button type="button" onclick="ankiConnectSourceFolder()" class="px-3 py-1.5 rounded-lg border border-indigo-500/40 bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20">Connect Anki Folder</button>
-        <button type="button" onclick="ankiRestoreSavedFileAccess()" class="px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20">Restore Access</button>
-      </div>
 
       <div id="decksGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
       </div>
@@ -14491,12 +14502,12 @@ async function pack(session,data){
  return {id,n,hash:await digest(bytes)};
 }
 const STAR='anki_starred_cards_collection_v1',vaultName='AnkiSync:V27:locked',caches=new Map(),errors=new Map(),notes=new Map(),awaiting=new Map(),todo=new Set();
-let port,connected=false,busy=false,epoch=0,slot='',catalog=null,locked=false,timer,retryAt=0,seq=0,checked=-1;
+let persistent=false;let port,connected=false,busy=false,epoch=0,slot='',catalog=null,locked=false,timer,retryAt=0,seq=0,checked=-1;
 const pref='AnkiSync:28:auto';
 function read(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch{return null}}
 const ua=globalThis.navigator?.userAgent||'';
 const writer=/iPhone/.test(ua)?'iPhone':/iPad/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)?'iPad':/Windows/.test(ua)?'Windows':/Mac/.test(ua)?'Mac':/Android/.test(ua)?'Android':'Browser';
-$('auto').checked=read(pref)===true;
+$('auto').checked=read(pref)!==false;
 $('auto').onchange=()=>{try{localStorage.setItem(pref,JSON.stringify($('auto').checked))}catch{$('auto').checked=false;return}run('check')};
 window.skipAuto28=id=>{try{localStorage.setItem(pref+id,'true')}catch{$('auto').checked=false}};
 window.paint28=(tile,id)=>{
@@ -14508,7 +14519,7 @@ function offline(){
  connected=false;epoch++;catalog=null;caches.clear();errors.clear();notes.clear();checked=-1;
  for(const w of awaiting.values())w.reject(Error('Session ended'));awaiting.clear();
  for(const id of Object.keys(appState.decks))if(appState.decks[id].githubV27)note(id,'Local · reconnect to sync');
- status('Connect to your private library.');controls();
+ status('Local only · Connect in Settings');controls();
 }
 function rpc(session,path,content,sha){
  if(session!==epoch||!connected)return Promise.reject(Error('Disconnected'));
@@ -14633,7 +14644,7 @@ function preserve(d){
 }
 async function openDeck(session,mode,target){
  check(home(),'Return to Decks before opening a shared deck.');
- const stars=mode==='stars',create=mode==='new';
+ const stars=mode==='stars'||(mode==='autoOpen'&&target===STAR),create=mode==='new';
  slot=stars?STAR:create?'v27_'+crypto.randomUUID():target;
  const old=current(),prior=hash(old?.cards),source=stars?old:appState.decks[target];
  const live=()=>check(session===epoch&&home()&&old===current()&&prior===hash(old?.cards),'Library changed. Return to Decks and reopen the saved copy.');
@@ -14650,6 +14661,7 @@ async function openDeck(session,mode,target){
  }else{
   if(mode!=='autoOpen'&&!confirm('Open '+v.name+' from your private library? Only open trusted content.'+(stars&&old?.cards.length?' Current local stars will be preserved as a recovery deck.':'')))return;
   h=entry(v);cards=await remoteCards(session,h);live();
+  if(mode==='autoOpen'&&(!$('auto').checked||read(pref+slot)||stars&&appState.starredCollectionDeleted))return;
   if(stars&&old?.cards.length)preserve(old);
  }
  if(stars)appState.starredCollectionDeleted=false;
@@ -14712,10 +14724,12 @@ async function run(mode='auto'){
   catalog=fresh;
   if(['stars','open','new'].includes(mode))await openDeck(session,mode,target);
   else{
-   for(const v of fresh.decks){
+   for(const v of [...fresh.decks].sort((a,b)=>Number(!!appState.decks[b.id]?.githubV27)-Number(!!appState.decks[a.id]?.githubV27))){
     if(epoch!==session)return;
     if(hash(catalog.decks.find(x=>x.id===v.id))!==hash(v)){todo.add(v.id);continue}
-    if(!appState.decks[v.id]&&v.id!==STAR&&home()&&$('auto').checked&&!read(pref+v.id)&&!errors.has(v.id)){
+    const local=appState.decks[v.id];
+    const canOpen=v.id===STAR?!appState.starredCollectionDeleted&&!local?.githubV27&&(!local||local.cards?.length===0):!local;
+    if(canOpen&&home()&&$('auto').checked&&!read(pref+v.id)&&!errors.has(v.id)){
      try{await openDeck(session,'autoOpen',v.id)}catch(e){errors.set(v.id,e);note(v.id,e.message)}
      continue;
     }
@@ -14736,7 +14750,9 @@ async function run(mode='auto'){
   if(errors.size)status('Attention needed · '+[...errors.values()][0].message);
   else if(todo.size)status('Changes pending. Return to Decks to merge.');
   else if(seq!==start)status('Checking new changes…');
-  else status('Checked '+new Date().toLocaleTimeString()+' · '+(catalog.decks.some(v=>!appState.decks[v.id]?.githubV27)?'Open available decks on this device.':'Connected'));
+  else if(!persistent)status('Session only · Check Settings');
+  else if(catalog.decks.some(v=>!appState.decks[v.id]?.githubV27))status('Sync on · More decks in Settings');
+  else status('● Auto-sync on · '+new Date().toLocaleTimeString());
  }catch(e){
   if(epoch!==session)return;
   checked=-1;
@@ -14781,7 +14797,8 @@ frame.onload=()=>{
    return
   }
   if(m.state==='off')return offline();
-  if(m.state==='on'){connected=true;retryAt=0;status('Checking your private library…');run('check');return}
+  if(m.notice){status(m.notice);return}
+  if(m.state==='on'){persistent=m.persistent;connected=true;retryAt=0;status('Checking your private library…');run('check');return}
   const w=awaiting.get(m.id);if(!w)return;awaiting.delete(m.id);
   if(m.error)w.reject(Object.assign(Error(m.error),{code:m.code,retry:m.retry}));else w.resolve(m);
  };
