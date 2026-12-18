@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4nhG1IuWemSr84mQL1uv/0UvD1Au8tH+B5OiqLvGkTQ='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>AnkiSync device unlock</title><style>body{background:#10182c;color:#f4f6ff;max-width:26rem;margin:10vh auto;padding:24px;font:16px/1.5 system-ui}button{font:inherit;padding:12px 22px;border-radius:12px;background:#98edda;color:#10182c;border:none}</style></head><body><strong>AnkiSync · V28</strong><h2>Device unlock</h2><p id="detail">Start from Private sync in AnkiSync.</p><button hidden>Continue</button><script>
+(()=>{
+ const label=document.querySelector('p'),button=document.querySelector('button');
+ if(!opener||top!==window)return;
+ const host=opener.parent;
+ if(host.location.origin!==location.origin||!['/AnkiSync-V26-web/v28/','/AnkiSync-V26-web/v28/index.html'].includes(host.location.pathname)||host.document.getElementById('gc-frame')?.contentWindow!==opener)return;
+ const rand=()=>crypto.getRandomValues(new Uint8Array(32)),encode=b=>btoa(String.fromCharCode(...new Uint8Array(b))),decode=b=>Uint8Array.from(atob(b),x=>x.charCodeAt(0));
+ window.addEventListener('message',e=>{
+  if(e.source!==opener||e.origin!=='null'||!e.ports[0]||!button.hidden)return;
+  const port=e.ports[0],setup=e.data.setup;
+  label.textContent=setup?'Create a passkey for this browser. Keep your passphrase as a backup.':'Verify your identity to reconnect your private library.';
+  button.textContent=setup?'Create passkey':'Unlock library';button.hidden=false;
+  button.onclick=async()=>{
+   button.disabled=true;
+   try{
+    let id=e.data.id,salt=setup?encode(rand()):e.data.salt,secret;
+    const extensions={prf:{eval:{first:decode(salt)}}};
+    if(setup){
+     const uid=rand();
+     const c=await navigator.credentials.create({publicKey:{challenge:rand(),rp:{name:'AnkiSync'},user:{id:uid,name:'AnkiSync '+encode(uid).slice(0,6),displayName:'AnkiSync V28'},pubKeyCredParams:[-7,-257].map(alg=>({type:'public-key',alg})),authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'preferred'},extensions}});
+     id=encode(c.rawId);secret=c.getClientExtensionResults().prf?.results?.first;
+    }
+    if(!secret){
+     const c=await navigator.credentials.get({publicKey:{challenge:rand(),userVerification:'required',allowCredentials:[{type:'public-key',id:decode(id)}],extensions}});
+     secret=c.getClientExtensionResults().prf?.results?.first;
+    }
+    if(!secret||secret.byteLength!==32)throw Error();
+    port.postMessage({id,salt,secret:encode(secret)});label.textContent='Verification complete. Return to AnkiSync.';setTimeout(()=>window.close(),400);
+   }catch{label.textContent='Cancelled or unsupported. Close this window and use your passphrase.';port.postMessage({})}
+  };
+ });
+ opener.postMessage('ready28','*');
+})();
+</script></body></html>
