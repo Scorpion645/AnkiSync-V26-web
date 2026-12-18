@@ -14788,7 +14788,15 @@ let install;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();install=e});
 btn.onclick=async()=>{if(install){await install.prompt();install=null}else alert('On iPhone or iPad open in Safari, then Share → Add to Home Screen. In desktop Chrome or Edge, use the browser menu to install this page if available. Open and verify your decks in the installed app before going offline.')};
 if(!('serviceWorker' in navigator)){msg.textContent='Offline mode unavailable';return}
-navigator.serviceWorker.register('./sw.js',{scope:'./'}).then(()=>navigator.serviceWorker.ready).then(async r=>{
+const setup=navigator.serviceWorker.register('./sw.js',{scope:'./'}).then(r=>{
+ const worker=r.installing;
+ if(!worker)return navigator.serviceWorker.ready;
+ return Promise.race([navigator.serviceWorker.ready,new Promise((resolve,reject)=>{
+  const check=()=>{if(worker.state==='redundant')reject(Error())};
+  worker.addEventListener('statechange',check);check();
+ })]);
+});
+Promise.race([setup,new Promise((resolve,reject)=>setTimeout(()=>reject(Error()),60000))]).then(async r=>{
  if(r.scope!==new URL('./',location.href).href)throw Error();
  msg.textContent='Offline study ready · saved cards only'
 }).catch(()=>msg.textContent='Offline setup incomplete · reload online');
