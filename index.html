@@ -2111,8 +2111,8 @@ body:has(#ankiSimplePublisher button) #ankiSimplePublisher {display:block!import
           <input id="ankiWebBackupInput" type="file" accept=".json,application/json" class="hidden" onchange="importStudyBackup(event)">
         </div>
       </div>
-      <p class="mt-2 text-xs text-slate-400">This browser keeps a separate V26 library. Your earlier decks stay in the previous library. Restoring a JSON backup replaces the V26 library. Private sync is available for sample cards only.</p>
-      <p class="mt-3"><a href="./sync-test.html" target="_blank" rel="noopener noreferrer" class="inline-block rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white">Open private sync test ↗</a></p>
+      <p class="mt-2 text-xs text-slate-400">This browser keeps a separate V26 library. Your earlier decks stay in the previous library. Restoring a JSON backup replaces the V26 library. Sync one separate deck copy using the panel below.</p>
+      <p class="mt-3"><a href="./sync-test.html" target="_blank" rel="noopener noreferrer" class="inline-block rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white">Try two sample cards ↗</a></p>
     </section>
 
     <details class="mb-4 rounded-xl border border-slate-600 p-3 text-sm">
@@ -2121,6 +2121,36 @@ body:has(#ankiSimplePublisher button) #ankiSimplePublisher {display:block!import
       <button type="button" class="rounded-lg bg-indigo-600 px-3 py-2 text-white" onclick="AnkiSyncJournal.runPreviewTest()">Run local test</button>
       <output id="v26result" style="display:block;white-space:pre-line;margin-top:8px" aria-live="polite"></output>
     </details>
+<style>
+#gc-panel{border:1px solid #506296;border-radius:16px;margin:12px 0 16px;padding:14px;background:#101c34;color:#ecf2ff;font-size:14px;line-height:1.5}
+#gc-panel summary{cursor:pointer;font-weight:650}
+#gc-status{display:block;color:#89ede0;margin:5px 0;font-size:13px;overflow-wrap:anywhere}
+#gc-panel p{color:#c4d1eb;margin:8px 0}
+#gc-panel button,#gc-list{padding:9px 12px;border:1px solid #58678b;background:#243452;color:white;border-radius:9px;margin:4px 4px 4px 0;max-width:100%;font:inherit}
+#gc-panel button:disabled{opacity:.5}
+#gc-panel #gc-new,#gc-panel #gc-open{background:#5146cf}
+#gc-panel [hidden]{display:none!important}
+#gc-panel a{color:#b6caff;text-decoration:underline}
+#gc-frame{width:100%;height:90px;border:0;display:block;margin-top:10px;color-scheme:dark}
+</style>
+<section id="gc-panel" aria-label="Shared deck copy">
+<details open>
+<summary>Private sync · V26 preview</summary>
+<p id="gc-badge">One shared copy · your original stays local</p>
+<p>Use a trusted deck without sensitive information. Changes are retained in your private Git history. Starred cards and deck settings stay local.</p>
+<details><summary>How to connect</summary>
+<p>Use your existing test token if still valid, or create a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">short-lived fine-grained token</a> for only AnkiSync-Data with Contents read and write. It grants access to that entire repository. Never send it in chat.</p>
+<p>On your first device, select a deck and create the copy. On other devices, connect and open the shared copy. Keep this page open to sync. Return to Decks to receive remote changes. Only use one V26 tab per browser profile.</p>
+</details>
+<iframe id="gc-frame" title="Connect to private GitHub storage" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+<div hidden id="gc-create"><label>Source deck <select id="gc-list"></select></label><button type="button" id="gc-new">Create shared copy</button><p>Import or create a nonempty deck first. Snapshot limit is 64 MiB before compression.</p></div>
+<button hidden type="button" id="gc-open">Open shared copy</button>
+<button hidden type="button" id="gc-check">Check now</button>
+<button hidden type="button" id="gc-save">Create checkpoint</button>
+<button hidden type="button" id="gc-recover">Keep both versions</button>
+</details>
+<output id="gc-status" aria-live="polite">Local only. Connect to sync your copy.</output>
+</section>
     <!-- Tab Navigation Bar -->
     <div id="appTabBar" class="flex bg-slate-800/90 p-1.5 rounded-2xl border border-slate-700/60 mb-6 shadow-lg overflow-x-auto transition-all duration-300">
       <button onclick="switchTab('decks')" id="tab-btn-decks" class="tab-btn flex-1 min-w-[90px] py-2.5 px-3 rounded-xl font-medium text-sm flex items-center justify-center space-x-2 transition-all duration-200 bg-indigo-600 text-white shadow">
@@ -3675,6 +3705,7 @@ function promptCreateDeck() {
     window.addEventListener('DOMContentLoaded', async () => {
       const storageReady=await initIndexedDB();
       await loadStateFromIDB();
+      window.v26StorageLoaded=true;
       if(!storageReady) console.warn('Persistent browser storage unavailable; progress may not survive closing the page.');
       loadEmbeddedStudyBackup();
       ankiBootstrapIndependentStarredDeck();
@@ -3925,6 +3956,7 @@ function promptCreateDeck() {
       } finally { ankiBrowserWriteRunning=false; }
     }
     function saveLocalState(hasStudyChange = false) {
+      window.v26CopyChanged?.();
       ankiReconcileStarredDeck();
       ankiStarNoticeChange();
       ankiLastBrowserSaveAt = Math.max(Date.now(), ankiLastBrowserSaveAt + 1);
@@ -6727,6 +6759,7 @@ const content = await zip.generateAsync({ type: "blob" });
 
       if (tabId === 'create') populateCreateDropdown();
       syncFloatingEditButton(tabId);
+      if(tabId==='decks')window.v26CopyChanged?.();
     }
 
     function refreshAnkiImportDeckOptions() {
@@ -6813,6 +6846,7 @@ const content = await zip.generateAsync({ type: "blob" });
     },120000);
 
     function renderDecks() {
+      window.v26CopyMenu?.();
       refreshAnkiImportDeckOptions();
       const grid = document.getElementById('decksGrid');
       const emptyNotice = document.getElementById('emptyDecksNotice');
@@ -7021,6 +7055,10 @@ const content = await zip.generateAsync({ type: "blob" });
         const starredOptions=Array.from(cardEl.querySelectorAll('details'))
           .find(d=>d.querySelector('summary')?.textContent==='Starred Cards options and subject groups');
         if(starredOptions){remember(starredOptions,'starred');if(window.AnkiIndependentMode())Array.from(starredOptions.querySelectorAll('button')).filter(b=>b.textContent.trim()!=='View All').forEach(b=>b.remove());moreBody.prepend(starredOptions);}
+        if(deckId==='v26_github_copy_1'&&deck.githubV26){
+          syncRow.id='gc-tile';syncRow.className='text-xs rounded-lg border border-indigo-500/40 p-2 text-indigo-300';
+          syncRow.textContent='GitHub · '+document.getElementById('gc-status').textContent;
+        }
         cardEl.appendChild(more);
         ankiUXAddDeckHandle(cardEl,deckId);
         grid.appendChild(cardEl);
@@ -7243,6 +7281,7 @@ const content = await zip.generateAsync({ type: "blob" });
       const deck=appState.decks[deckId];
       if(!deck) return;
       const starred=ankiIsStarDeck(deckId);
+      if(deck.githubV26&&!confirm('Remove this shared copy from this browser? Any unsynced changes here will be lost. The GitHub copy will remain available.'))return;
       const warning=starred
         ? `Delete ★ Starred Cards and its ${deck.cards?.length||0} independent copies?\n\nOriginal card content and review progress will remain unchanged; their star membership markers will be cleared. The Starred Cards file on disk will NOT be deleted. You can create a new Starred Cards deck by starring a card again.`
         : `Delete deck "${deck.name}" and its ${deck.cards?.length||0} cards? This cannot be undone.`;
@@ -14402,5 +14441,232 @@ function ankiSetCardZoom(value){if(!Number.isFinite(value))return;ankiCardZoomFa
 })();
 </script>
 
+<script id="v26-private-copy">
+(()=>{
+'use strict';
+const $=id=>document.getElementById('gc-'+id),frame=$('frame'),J=window.AnkiSyncJournal._test,hash=window.AnkiSyncMergeCore.hash;
+const enc=new TextEncoder(),dec=new TextDecoder(),slot='v26_github_copy_1',format='V26-copy-1';
+const status=t=>{$('status').textContent=t;const tile=$('tile');if(tile)tile.textContent='GitHub · '+t}, home=()=>!document.getElementById('view-decks').classList.contains('hidden');
+const clone=x=>JSON.parse(JSON.stringify(x)),current=()=>appState.decks[slot],shaOk=x=>/^[a-f0-9]{40}$/.test(x);
+const uuid=x=>typeof x==='string'&&/^[a-f0-9-]{36}$/.test(x);
+const check=(v,msg='Unexpected cloud data. Sync paused.')=>{if(!v)throw Object.assign(Error(msg),{hold:true})};
+const textCards=cards=>{const clean=clone(cards);for(const c of clean)delete c.starred;return clean};
+function validate(cards){
+ check(Array.isArray(cards));const ids=new Set();
+ for(const c of cards){
+  check(c&&typeof c==='object'&&!Array.isArray(c)&&['number','string'].includes(typeof c.id)&&/^[a-zA-Z0-9_:. -]{1,200}$/.test(String(c.id))&&!(String(c.id) in Object.prototype)&&!ids.has(String(c.id)),'Unsupported or duplicate card ID. Sync paused.');
+  ids.add(String(c.id));
+ }
+}
+function parse(bytes){
+ return JSON.parse(dec.decode(bytes),(k,v)=>{check(!['__proto__','constructor','prototype'].includes(k));return v});
+}
+function encode(bytes){
+ let s='';for(let i=0;i<bytes.length;i+=32768)s+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(s);
+}
+function decode(s){return Uint8Array.from(atob(s),c=>c.charCodeAt(0))}
+const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+async function transform(bytes,zip){
+ const stream=new Blob([bytes]).stream().pipeThrough(zip?new CompressionStream('gzip'):new DecompressionStream('gzip'));
+ const reader=stream.getReader(),blocks=[];let n=0;
+ for(;;){const {done,value}=await reader.read();if(done)break;n+=value.length;if(n>67108864){await reader.cancel();check(false,'This preview supports up to 64 MiB uncompressed per snapshot or update.')}blocks.push(value)}
+ return new Uint8Array(await new Blob(blocks).arrayBuffer());
+}
+let port,waiting,connected=false,busy=false,epoch=0,cache=null,head=null,paused=false,locked=false,conflict=false,retryAt=0,timer,dirty=true;
+function offline(){
+ connected=false;epoch++;cache=head=null;paused=locked=conflict=false;
+ if(waiting)waiting.reject(Error('Disconnected'));waiting=null;
+ status('Local only. Connect to sync your copy.');controls();
+}
+function rpc(session,path,content,sha){
+ if(session!==epoch||!connected)return Promise.reject(Error('Disconnected'));
+ return new Promise((resolve,reject)=>{
+  const id=crypto.randomUUID(),limit=setTimeout(()=>{if(waiting?.id===id){waiting=null;reject(Error('Request timed out'))}},95000);
+  waiting={id,resolve:x=>{clearTimeout(limit);resolve(x)},reject:e=>{clearTimeout(limit);reject(e)}};
+  port.postMessage({id,path,content,sha});
+ });
+}
+function controls(){
+ const d=current(),empty=head&&head.revision===0;
+ $('create').hidden=!connected||!empty||!!d;
+ $('open').hidden=!connected||!head||empty||!!d;
+ $('save').hidden=!connected||!d||!head||empty||conflict;
+ $('check').hidden=!connected;
+ $('recover').hidden=!connected||!conflict;
+ for(const k of ['new','open','save','check','recover'])$(k).disabled=busy;
+ $('badge').textContent=d?'Study “'+d.name+'” only. The source deck stays separate.':'One shared copy · your original stays local';
+}
+function menu(){
+ const select=$('list'),prev=select.value;select.replaceChildren();
+ for(const [id,d] of Object.entries(appState.decks)){
+  if(id===slot||ankiIsStarDeck(id)||!d.cards?.length)continue;
+  select.add(new Option(d.name+' ('+d.cards.length+')',id));
+ }
+ if([...select.options].some(x=>x.value===prev))select.value=prev;
+ $('new').disabled=!select.value||busy;
+}
+async function pack(session,data){
+ const raw=enc.encode(JSON.stringify(data));check(raw.length<=67108864,'Snapshot exceeds the 64 MiB uncompressed preview limit.');
+ const bytes=await transform(raw,true),id=crypto.randomUUID(),size=720000,n=Math.ceil(bytes.length/size);
+ for(let i=0;i<n;i++){
+  status('Uploading part '+(i+1)+' of '+n+' · keep this tab open');
+  const r=await rpc(session,id+'-'+i+'.bin',encode(bytes.subarray(i*size,(i+1)*size)));check(shaOk(r.sha));
+ }
+ return {id,n,hash:await digest(bytes)};
+}
+async function unpack(session,p){
+ check(uuid(p.id)&&Number.isInteger(p.n)&&p.n>0&&p.n<=94);
+ const parts=[];
+ for(let i=0;i<p.n;i++){
+  status('Reading part '+(i+1)+' of '+p.n+'…');
+  parts.push(decode((await rpc(session,p.id+'-'+i+'.bin')).content));
+ }
+ const bytes=new Uint8Array(await new Blob(parts).arrayBuffer());
+ check(await digest(bytes)===p.hash,'Integrity check failed. Local copy preserved.');
+ return parse(await transform(bytes,false));
+}
+async function readHead(session){
+ const r=await rpc(session,'head.json'),v=parse(decode(r.content));
+ check(shaOk(r.sha)&&v.format===format&&Number.isSafeInteger(v.revision)&&v.revision>=0&&Array.isArray(v.updates)&&v.updates.length<=1000);
+ if(v.revision)check(uuid(v.key)&&uuid(v.base.id)&&typeof v.name==='string'&&v.revision>v.updates.length);
+ else check(v.base===null&&!v.updates.length);
+ return {sha:r.sha,v};
+}
+async function publish(session,old,v){
+ const r=await rpc(session,'head.json',encode(enc.encode(JSON.stringify(v))),old.sha);
+ const fresh=await readHead(session);
+ if(r.sha!==fresh.sha||hash(fresh.v)!==hash(v))throw Error('Head changed during verification');
+ return fresh;
+}
+async function loadRemote(session,h){
+ const v=h.v;
+ if(cache?.sha===h.sha)return cache.cards;
+ const start=cache&&cache.base===v.base.id&&cache.ids.every((id,i)=>v.updates[i]?.id===id);
+ let cards=start?cache.cards:await unpack(session,v.base);validate(cards);
+ for(const part of v.updates.slice(start?cache.ids.length:0)){
+  const patches=await unpack(session,part);
+  check(Array.isArray(patches)&&patches.every(p=>p&&typeof p.field==='string'&&!(p.field in Object.prototype)&&p.field!=='id'));
+  const r=J.apply(cards,{patches});check(!r.problems.length);cards=r.cards;validate(cards);
+ }
+ check(hash(cards)===v.result,'Cloud replay failed. Local copy preserved.');
+ if(session!==epoch)throw Error('Disconnected');
+ cache={sha:h.sha,base:v.base.id,ids:v.updates.map(x=>x.id),cards};return cards;
+}
+function snapshot(d){const c=textCards(d.cards);validate(c);return c}
+function marker(h,cards){return {key:h.v.key,revision:h.v.revision,sha:h.sha,shadow:J.fingerprints(cards)}}
+async function persist(){
+ locked=true;
+ const saving=saveLocalState();locked=false;const ok=await saving;locked=!ok;check(ok,'Browser save failed. Export a backup and free space before retrying.');locked=false;
+}
+function changed(){dirty=true;clearTimeout(timer);timer=setTimeout(()=>run(),1800)}
+function render(){renderCategories();renderDecks();menu()}
+function success(h){
+ const count=h.v.updates.length;
+ status('Verified at '+new Date().toLocaleTimeString()+' · '+count+' update'+(count===1?'':'s')+' since checkpoint'+(count>=5?' · Create a checkpoint when ready.':''));
+}
+async function cycle(mode,session){
+ const d=current(),anchor=d?.githubV26;
+ const live=()=>{if(epoch!==session||d!==current()||anchor!==d?.githubV26)throw Error('Local deck changed')};
+ let h=await readHead(session);live();head=h.v;
+ if(!d){
+  if(!head.revision&&mode!=='new'){menu();status('Choose a deck below to create a separate private copy.');return}
+  if(head.revision&&mode!=='open'){status('A shared copy is available. Open it on this device.');return}
+  check(home(),'Return to Decks, then try again.');
+  if(!head.revision){
+   const source=appState.decks[$('list').value];check(source?.cards?.length&&!ankiIsStarDeck($('list').value),'Import or create a regular deck first.');
+   const cards=snapshot(source);
+   const name=String(source.name).replace(/[<>&"']/g,'').slice(0,120)+' · GitHub copy';
+   if(!confirm('Copy '+source.name+' ('+cards.length+' cards, including reviews and embedded media) to your private AnkiSync-Data repository? Git history retains prior versions. Use trusted content only.'))return;
+   const base=await pack(session,cards);live();
+   const verify=await unpack(session,base);check(hash(verify)===hash(cards));live();
+   h=await publish(session,h,{format,revision:1,key:crypto.randomUUID(),base,name,result:hash(cards),updates:[]});
+   live();head=h.v;cache={sha:h.sha,base:base.id,ids:[],cards};
+  }else if(!confirm('Open the private GitHub copy in this browser? Only open cards you trust.'))return;
+  const cards=await loadRemote(session,h);live();
+  check(home(),'Return to Decks and open the saved copy again.');
+  appState.decks[slot]={id:slot,name:h.v.name,category:'General',cards:clone(cards),githubV26:marker(h,cards)};
+  appState.selectedCategory='ALL';await persist();render();success(h);return;
+ }
+ check(anchor&&anchor.key===head.key&&anchor.shadow&&head.revision>=anchor.revision&&(head.revision!==anchor.revision||h.sha===anchor.sha),'Cloud identity or history changed. Local copy preserved.');
+ if(!dirty&&mode==='auto'&&h.sha===anchor.sha&&!locked){success(h);return}
+ let local=snapshot(d),patches=J.diff(anchor.shadow,local);
+ if(h.sha===anchor.sha&&!patches.length&&mode!=='save'&&mode!=='recover'){
+  dirty=false;if(!cache&&hash(local)===h.v.result)cache={sha:h.sha,base:h.v.base.id,ids:h.v.updates.map(x=>x.id),cards:local};
+  if(locked)await persist();success(h);return;
+ }
+ const remote=await loadRemote(session,h);live();
+ local=snapshot(d);patches=J.diff(anchor.shadow,local);
+ const merged=J.apply(remote,{patches});
+ if(merged.problems.length){
+  conflict=true;
+  if(mode!=='recover'||!home()){
+   check(false,'Sync paused. Conflicting fields: '+[...new Set(merged.problems.map(p=>p.field))].join(', ')+'. Return to Decks to preserve both versions.');
+  }
+  if(!confirm('Keep your complete local version as a separate unsynced deck and use the GitHub version for the shared copy?'))return;
+  const id='deck_'+crypto.randomUUID();
+  appState.decks[id]={id,name:d.name+' · local recovery',category:'General',cards:clone(d.cards)};
+  d.cards=clone(remote);d.githubV26=marker(h,remote);conflict=false;await persist();render();status('Both versions preserved. Review the local recovery deck for edits to reapply.');return;
+ }
+ conflict=false;
+ const combined=merged.cards;validate(combined);
+ const incoming=hash(combined)!==hash(local);
+ if(incoming&&!home()){status('Remote edits waiting. Return to Decks to merge safely.');return}
+ const delta=J.diff(J.fingerprints(remote),combined);
+ if(delta.length||mode==='save'){
+  const checkpoint=mode==='save';
+  if(checkpoint&&!confirm('Create a new verified base from the merged copy? Previous files and Git history will be retained.'))return;
+  check(checkpoint||head.updates.length<1000,'Update limit reached. Create a checkpoint.');
+  const payload=checkpoint?combined:delta;
+  const part=await pack(session,payload);live();
+  check(hash(await unpack(session,part))===hash(payload));live();
+  const next={...head,revision:head.revision+1,result:hash(combined),base:checkpoint?part:head.base,updates:checkpoint?[]:[...head.updates,part]};
+  h=await publish(session,h,next);live();head=h.v;
+  cache={sha:h.sha,base:head.base,ids:head.updates.map(x=>x.id),cards:combined};
+ }
+ if(incoming){
+  if(!home()||hash(snapshot(d))!==hash(local)){status('Local edits arrived. Retrying merge on Decks.');dirty=true;return}
+  const stars=new Set(d.cards.filter(c=>c.starred).map(c=>String(c.id)));
+  d.cards=clone(combined);for(const c of d.cards)if(stars.has(String(c.id)))c.starred=true;
+  d.lastIndex=Math.min(d.lastIndex||0,Math.max(0,d.cards.length-1));
+ }
+ d.githubV26=marker(h,combined);dirty=hash(snapshot(d))!==hash(combined);
+ await persist();if(incoming)render();
+ if(dirty){changed();status('New edits queued.')}else success(h);
+}
+async function run(mode='auto'){
+ if(!window.v26StorageLoaded||!connected||busy||document.hidden||Date.now()<retryAt||(paused&&mode==='auto'))return;
+ busy=true;paused=false;controls();const session=epoch;
+ try{await cycle(mode,session)}
+ catch(e){
+  if(session!==epoch)return;
+  dirty=true;paused=!!e.hold||[401,403,404,422].includes(e.code);
+  if(paused)status(e.hold?e.message:'Paused · '+e.message+'. Check access and reconnect. Local changes retained.');
+  else{const delay=Math.max(e.retry||0,e.code===429?60:3);retryAt=Date.now()+1000*delay;
+   status('Not verified · '+e.message+'. Retrying automatically.');setTimeout(()=>run(),delay*1000+50)}
+ }finally{busy=false;controls()}
+}
+frame.onload=()=>{
+ offline();port?.close();const channel=new MessageChannel();port=channel.port1;
+ port.onmessage=({data:m})=>{
+  if(m.state==='off')return offline();
+  if(m.state==='on'){connected=true;dirty=true;retryAt=0;status('Checking private copy…');run('check');return}
+  if(!waiting||m.id!==waiting.id)return;
+  const w=waiting;waiting=null;
+  if(m.error)w.reject(Object.assign(Error(m.error),{code:m.code,retry:m.retry}));else w.resolve(m);
+ };
+ frame.contentWindow.postMessage('v26-start','*',[channel.port2]);
+};
+frame.src='./copy-access.html';
+for(const k of ['new','open','check','save','recover'])$(k).onclick=()=>run(k);
+window.v26CopyChanged=()=>{if(current()&&!locked){changed();if(connected&&!paused)status('Checking for saved edits…')}};
+window.v26CopyMenu=()=>{menu();controls()};
+document.addEventListener('visibilitychange',()=>run());
+window.addEventListener('online',()=>run());
+window.addEventListener('pagehide',offline);
+window.addEventListener('pageshow',e=>{if(e.persisted)frame.src='./copy-access.html'});
+setInterval(()=>run(),15000);controls();
+})();
+
+</script>
 </body>
 </html>
