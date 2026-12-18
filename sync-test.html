@@ -1,0 +1,132 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Ot1JUKG7OlbfJC8C4/0iyBAJ+/VNp9Jf8kCdXQ5CXDc='; style-src 'unsafe-inline'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Private sync test · AnkiSync V26</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101729;color:#eef2ff;font:16px/1.55 system-ui,sans-serif}main{max-width:640px;margin:auto;padding:32px 20px}a{color:#adbaff}h1{letter-spacing:-.04em;margin:24px 0 0;line-height:1.2}p{color:#c2cce0;margin:8px 0 18px}section,article{background:#1b263e;border:1px solid #394762;border-radius:16px;padding:18px;margin-top:16px}button,input{border:0;padding:12px 14px;border-radius:10px;font:inherit;max-width:100%}button{background:#5145cd;color:white;font-weight:600;cursor:pointer}input{width:100%;margin:8px 0 14px;color:white;background:#0f172a;border:1px solid #586986}button:disabled{opacity:.55}#stop{background:#37435e}.done{background:#126353}#status{display:block;color:#8ce6d4;margin:18px 0}small{color:#b7c3dc}summary{cursor:pointer}strong{font-size:18px}
+</style></head><body><main>
+<a href="./">← AnkiSync V26</a>
+<h1>Private sync test</h1>
+<p>Two sample cards only. Your study decks and iCloud files stay untouched.</p>
+<output id="status" aria-live="polite">Disconnected</output>
+<section id="connect">
+<details open><summary>Connect on each device</summary>
+<p>Use a short-lived <a target="_blank" rel="noopener noreferrer" href="https://github.com/settings/personal-access-tokens/new">fine-grained GitHub token</a> for Scorpion645. Choose only <b>AnkiSync-Data</b> and give <b>Contents</b> read and write access. Leave all other optional permissions off.</p>
+<p>This permission covers the whole data repository. Use it only while the repository contains test data. Never paste a token into chat or a repository.</p></details>
+<label for="secret">Fine-grained token</label>
+<input id="secret" type="password" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="github_pat_…">
+<button id="start" type="button">Connect sample deck</button>
+<p><small>This page holds the token in memory and sends it only to GitHub’s API. Reconnect after reloading. Revoke the token after testing.</small></p>
+</section>
+<div id="session" hidden>
+<button id="refresh">Check now</button> <button id="stop">Disconnect</button>
+<p id="count"></p><div id="deck"></div>
+<p>Mark a card reviewed on one device. Keep the page visible on the other and check for a change within about 15 seconds. Reset it there to test the return trip.</p>
+<small>Each tap writes a test update to GitHub history. Up to 500 updates. No automatic deletion.</small></div>
+</main><script>(()=>{
+'use strict';
+const $=id=>document.getElementById(id), repo='Scorpion645/AnkiSync-Data',base='accb52b1ef457adeaea1494d0fc7309512b03c76';
+const status=s=>$('status').textContent=s;
+let token='', controller, cards, log, busy=false, pending=null, next=0,failures=0;
+function stop(msg){
+ controller?.abort();controller=null;token='';busy=false;cards=log=pending=null;next=failures=0;
+ $('secret').value='';$('connect').hidden=false;$('session').hidden=true;$('deck').replaceChildren();$('count').textContent='';status(msg);
+}
+async function request(path,body,session){
+ const timeout=new AbortController(),abort=()=>timeout.abort(),timer=setTimeout(abort,20000);
+ session.signal.addEventListener('abort',abort,{once:true});
+ try{
+  if(controller!==session)throw Error();
+  const res=await fetch('https://api.github.com/repos/'+repo+path,{
+   method:body?'PUT':'GET',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json',...(body?{'Content-Type':'application/json'}:{})},
+   credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:timeout.signal,body:body?JSON.stringify(body):undefined});
+  if(!res.ok)throw Object.assign(Error(),{code:res.status,retry:Number(res.headers.get('retry-after'))||0});
+  return await res.json();
+ }finally{clearTimeout(timer);session.signal.removeEventListener('abort',abort)}
+}
+function guard(ok){if(!ok)throw Object.assign(Error(),{invalid:true})}
+async function read(name,session){
+ const obj=await request('/contents/v26-test/'+name+'.json?ref=main',null,session);
+ guard(obj.encoding==='base64'&&/^[a-f0-9]{40}$/.test(obj.sha)&&obj.size<200000);
+ try{return {sha:obj.sha,data:JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(obj.content),c=>c.charCodeAt(0))))}}catch{guard(false)}
+}
+function replay(seed,j){
+ guard(seed.format==='AnkiSync-demo-v1'&&seed.cards.length===2&&j.format==='AnkiSync-demo-events-v1'&&j.base===base&&Array.isArray(j.events)&&j.events.length<=500);
+ const result=seed.cards.map(c=>({...c})),ids=new Set();
+ for(const e of j.events){
+  const c=result.find(x=>x.id===e.card);
+  guard(c&&typeof e.id==='string'&&/^[0-9a-f-]{36}$/.test(e.id)&&!ids.has(e.id)&&typeof e.reviewed==='boolean');
+  ids.add(e.id);c.reviewed=e.reviewed;
+ }
+ return result;
+}
+function render(list){
+ $('deck').replaceChildren();
+ for(const c of list){
+  const row=document.createElement('article'),title=document.createElement('strong'),answer=document.createElement('p'),button=document.createElement('button');
+  title.textContent=c.front;answer.textContent=c.back;
+  button.textContent=c.reviewed?'✓ Reviewed · Reset':'Mark reviewed';button.className=c.reviewed?'done':'';
+  button.disabled=!!pending||log.events.length>=500;
+  button.onclick=()=>{
+   if(busy||pending||!controller)return;
+   pending={id:crypto.randomUUID(),card:c.id,reviewed:!c.reviewed};
+   render(list);status('Saving sample change…');void sync();
+  };
+  row.append(title,answer,button);$('deck').append(row);
+ }
+ const n=log.events.length;
+ $('count').textContent=n+' saved update'+(n===1?'':'s')+(n>=500?' · Test limit reached.':n>=5?' · Checkpoint recommended. All updates retained.':'');
+}
+async function sync(){
+ const session=controller;
+ if(!session||busy||Date.now()<next||document.hidden)return;
+ busy=true;
+ try{
+  for(let attempt=0;attempt<3;attempt++){
+   if(!cards||pending){
+    const meta=await request('',null,session);
+    guard(meta.private===true&&meta.full_name===repo&&meta.default_branch==='main');
+   }
+   if(!cards){
+    const seed=await read('sample',session);if(controller!==session)return;
+    guard(seed.sha===base);cards=seed.data;
+   }
+   const current=await read('changes',session);if(controller!==session)return;
+   const list=replay(cards,current.data);
+   if(log)guard(log.events.every((e,i)=>current.data.events[i]?.id===e.id));
+   log=current.data;
+   if(pending&&!log.events.some(e=>e.id===pending.id)){
+    guard(log.events.length<500);
+    const updated={format:log.format,base,events:[...log.events,pending]};
+    try{
+     await request('/contents/v26-test/changes.json',{branch:'main',sha:current.sha,message:'Record sample review',content:btoa(JSON.stringify(updated))},session);
+    }catch(e){if(e.code!==409)throw e}
+    continue;
+   }
+   pending=null;failures=0;next=0;render(list);
+   status('Checked GitHub at '+new Date().toLocaleTimeString()+' · Sample only');return;
+  }
+  throw Error();
+ }catch(e){
+  if(controller!==session)return;
+  if(e.invalid)return stop('Stopped. Repository privacy, sample identity or history could not be verified. Check GitHub before reconnecting.');
+  if([401,404,422].includes(e.code)||e.code===403&&!e.retry)return stop('GitHub '+e.code+' · Check token expiration and Contents read/write access to AnkiSync-Data. Reconnect to verify any pending change.');
+  const seconds=Math.max(e.retry||0,e.code===429?60:0,Math.min(120,5*2**Math.min(5,failures++)));
+  next=Date.now()+seconds*1000;status((pending?'Change unverified. Keep this tab open. ':'Offline or busy. ')+'Retrying in '+seconds+' seconds.');
+  setTimeout(()=>{if(controller===session)void sync()},seconds*1000+100);
+ }finally{if(controller===session)busy=false}
+}
+$('start').onclick=()=>{
+ if(controller)return;
+ const value=$('secret').value.trim();$('secret').value='';
+ if(!/^github_pat_[A-Za-z0-9_]+$/.test(value))return status('Use a fine-grained GitHub token scoped only to AnkiSync-Data.');
+ token=value;controller=new AbortController();$('connect').hidden=true;$('session').hidden=false;status('Checking private repository…');void sync();
+};
+$('stop').onclick=()=>stop('Disconnected. Reconnect to check the latest saved state.');
+$('refresh').onclick=()=>{if(Date.now()<next)status('Waiting for retry. Keep this tab open.');else void sync()};
+setInterval(()=>void sync(),15000);
+document.addEventListener('visibilitychange',()=>void sync());
+window.addEventListener('online',()=>void sync());
+window.addEventListener('pagehide',()=>stop('Session closed. Reconnect to continue.'));
+})();
+</script></body></html>
