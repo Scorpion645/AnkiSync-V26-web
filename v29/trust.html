@@ -1,0 +1,208 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-sDTQkvaP8KoHSt1IY3NNNZW7K0ddFV6km/1dOUG3szo='; style-src 'unsafe-inline'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>V29 trusted connection</title><style>body{margin:0;font:14px system-ui;color:#97b6f6}[hidden]{display:none!important}#login:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}#remember,#pass{grid-column:1/-1}#forget{font-size:12px;padding:6px;background:#273456}#label{font-size:12px}button,input{box-sizing:border-box}input,button{font:inherit;border:1px solid #596785;border-radius:9px;padding:10px;background:#14203a;color:white}input{flex:1;min-width:0}button{background:#4f46cb;cursor:pointer}#label{display:block;margin:5px 0}body{display:flow-root;line-height:1.45}button,input,textarea{margin:4px 4px 4px 0;font-size:16px;max-width:100%}input,textarea{width:100%}textarea{box-sizing:border-box;background:#10182c;color:white;border:1px solid #596785;border-radius:8px;padding:8px}summary{cursor:pointer;font-weight:600;padding:7px 0}button{font-size:14px}#forget,#cancel{background:#273456}#reset{background:#9b3345}p{font-size:13px;margin:4px 0}b{display:block;color:#74e6cb;font: bold 19px monospace;margin:8px 0}#label{font-size:14px}</style></head><body><div id="setup" hidden>
+<strong>Trust this browser once</strong>
+<p>Use only on a personal device. Anyone using this browser can access your private sync.</p>
+<div id="old" hidden><input type="password" id="pass" autocomplete="off" placeholder="Existing V28 passphrase" aria-label="Existing V28 passphrase"><button id="go">Enable automatic sync</button></div>
+<details id="pair"><summary>Pair from another trusted device</summary>
+<p>Keep this page open. Send the request to your own trusted device using a private channel. Compare the matching numbers before approving.</p>
+<button id="request">Create pairing request</button>
+<div id="requestBox" hidden><b id="finger"></b><textarea id="out" readonly aria-label="Pairing request"></textarea><button id="select">Select request to copy</button>
+<textarea id="reply" placeholder="Paste encrypted reply here" aria-label="Encrypted reply"></textarea><button id="finish">Finish pairing</button></div></details>
+<details><summary>First device or expired connection</summary><p>Only if you have no working connection. Use a fine-grained token for AnkiSync-Data only, with Contents read and write.</p><input id="key" type="password" autocomplete="off" placeholder="GitHub token for setup" aria-label="GitHub token for setup"><button id="manual">Trust this browser</button></details>
+</div>
+<div id="connected" hidden><details id="approveBox"><summary>Pair another device</summary><p>Only approve requests you just generated on your own device. Compare the numbers on both screens. Pairing grants the same repository access as this browser.</p>
+<textarea id="invite" placeholder="Paste pairing request" aria-label="Pairing request from new device"></textarea><button id="check">Check request</button>
+<div id="match" hidden><b id="digits"></b><button id="approve">Numbers match · approve</button></div>
+<div id="responseBox" hidden><textarea id="response" readonly aria-label="Encrypted reply for new device"></textarea><button id="copy">Select reply to copy</button></div></details></div>
+<span id="label" role="status">Checking this browser…</span>
+<button id="forget" hidden>Forget this device</button><button id="reset" hidden>Confirm removal</button><button id="cancel" hidden>Cancel</button>
+<script>(()=>{
+'use strict';
+const el=id=>document.getElementById(id), repo='Scorpion645/AnkiSync-Data',api='https://api.github.com/repos/'+repo;
+let token='',port,session,writeAfter=0,working=false;
+async function apiCall(url,body,s){
+ if(s!==session)throw Error('Disconnected');
+ if(body&&writeAfter>Date.now())await new Promise(ok=>setTimeout(ok,writeAfter-Date.now()));
+ if(s!==session)throw Error('Disconnected');
+ const ctrl=new AbortController(),cancel=()=>ctrl.abort(),timer=setTimeout(cancel,45000);
+ s.signal.addEventListener('abort',cancel,{once:true});
+ try{
+  const r=await fetch(api+url,{method:body?'PUT':'GET',body:body?JSON.stringify(body):undefined,headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json',...(body?{'Content-Type':'application/json'}:{})},cache:'no-store',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:ctrl.signal});
+  if(!r.ok)throw Object.assign(Error('GitHub '+r.status),{code:r.status,retry:Number(r.headers.get('retry-after'))||0});
+  return await r.json();
+ }finally{if(body)writeAfter=Date.now()+1100;clearTimeout(timer);s.signal.removeEventListener('abort',cancel)}
+}
+async function privacy(s){
+ const m=await apiCall('',null,s);
+ if(m.private!==true||String(m.id)!=='1501413445'||m.full_name!==repo||m.default_branch!=='main'){
+  if(session===s)stop('Private repository check failed');throw Error('Privacy check failed');
+ }
+}
+async function receive({data:m}){
+ const s=session;if(!s||!m)return;
+ working=true;
+ try{
+  if(!/^(v27\.json|[0-9a-f-]{36}-\d{1,3}\.bin)$/.test(m.path))throw Error('Invalid path');
+  const path='/contents/v26-copy/'+m.path;
+  const write=m.content!==undefined;
+  if(write){
+   if(!/^[A-Za-z0-9+/]+=*$/.test(m.content)||m.content.length>1100000)throw Error('Invalid payload');
+   if(m.path==='v27.json'&&!/^[a-f0-9]{40}$/.test(m.sha))throw Error('Missing revision');
+   await privacy(s);
+  }
+  const body=write?{branch:'main',message:m.path==='v27.json'?'Advance V27 catalog':'Store V27 catalog data',content:m.content,...(m.path==='v27.json'?{sha:m.sha}:{})}:null;
+  const result=await apiCall(path+(write?'':'?ref=main'),body,s);
+  if(s!==session)return;
+  if(!write&&result.encoding!=='base64')throw Error('Unexpected file size');
+  port.postMessage({id:m.id,sha:write?result.content.sha:result.sha,content:write?undefined:result.content});
+ }catch(e){if(s===session)port.postMessage({id:m.id,error:e.message,code:e.code,retry:e.retry})}
+ finally{working=false}
+}
+let vault=null,authenticating=false;
+const utf=new TextEncoder(),b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))),un64=text=>Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+async function protect(pass,value,stored){
+ const salt=stored?un64(stored.salt):crypto.getRandomValues(new Uint8Array(16));
+ const iv=stored?un64(stored.iv):crypto.getRandomValues(new Uint8Array(12));
+ const raw=await crypto.subtle.importKey('raw',utf.encode(pass),'PBKDF2',false,['deriveKey']);
+ const k=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+ const params={name:'AES-GCM',iv,additionalData:utf.encode(repo+'|V27')};
+ if(stored)return new TextDecoder().decode(await crypto.subtle.decrypt(params,k,un64(stored.data)));
+ return {salt:b64(salt),iv:b64(iv),data:b64(await crypto.subtle.encrypt(params,k,utf.encode(value)))};
+}
+let saved=null,busy=false,seq=0,retry,pair=null,approval=null;
+const msg=t=>el('label').textContent=t,random=n=>crypto.getRandomValues(new Uint8Array(n)),sub=crypto.subtle;
+const show=(id,on)=>el(id).hidden=!on;
+const associated=utf.encode(repo+'|V29|trusted-browser');
+async function wrap(key){
+ const lock=await sub.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']),iv=random(12);
+ const data=await sub.encrypt({name:'AES-GCM',iv,additionalData:associated},lock,utf.encode(key));
+ return {lock,iv,data}
+}
+async function unwrap(record){
+ return new TextDecoder().decode(await sub.decrypt({name:'AES-GCM',iv:record.iv,additionalData:associated},record.lock,record.data))
+}
+function resetPair(){
+ pair=approval=null;
+ for(const id of ['out','invite','response','reply','pass','key'])el(id).value='';
+ for(const id of ['match','requestBox','responseBox','reset','cancel'])show(id,false);
+}
+function stop(message){
+ ++seq;clearTimeout(retry);session?.abort();session=null;token='';busy=false;resetPair();
+ show('connected',false);show('setup',true);show('forget',!!saved);
+ msg(message);port?.postMessage({state:'off'});
+}
+let storageWait;
+function storeLocal(action,record){
+ return new Promise((resolve,reject)=>{
+  if(storageWait)return reject(Error('Busy'));
+  storageWait={resolve,reject};port.postMessage({action,record});
+ })
+}
+async function connect(mode,value){
+ if(session||busy||!port)return;
+ busy=true;const attempt=++seq;clearTimeout(retry);let s;
+ msg('Checking private sync…');
+ try{
+  let key=mode==='auto'?await unwrap(saved):mode==='legacy'?await protect(value,null,vault):value;
+  if(seq!==attempt)return;
+  if(!/^github_pat_[A-Za-z0-9_]+$/.test(key))throw Error('Invalid key');
+  token=key;s=session=new AbortController();
+  await privacy(s);if(session!==s)return;
+  let stored=mode==='auto';
+  if(!stored){
+   try{
+    const record=await wrap(token);if(session!==s)return;
+    await storeLocal('trust',record);if(session!==s)return;saved=record;stored=true;
+   }catch{if(session!==s)return}
+  }
+  resetPair();show('setup',false);show('connected',true);show('forget',true);
+  msg(stored?'Automatic sync on · trusted browser':'Connected for this session only. Browser storage failed.');
+  port.postMessage({state:'on'});
+ }catch(e){
+  if(seq!==attempt)return;
+  const temporary=mode==='auto'&&s&&(!e.code||e.code>=500||e.code===429);
+  stop(temporary?'Offline or unreachable · retrying automatically':mode==='legacy'&&!s?'Check your existing V28 passphrase.':'Could not connect. Check access or pair again.');
+  if(temporary){show('setup',false);retry=setTimeout(()=>connect('auto'),60000)}
+ }finally{if(seq===attempt)busy=false}
+}
+el('go').onclick=()=>{const pass=el('pass').value;el('pass').value='';connect('legacy',pass)};
+el('manual').onclick=()=>{const k=el('key').value.trim();el('key').value='';return connect('manual',k)};
+for(const [id,b] of [['key','manual'],['pass','go']])el(id).onkeydown=e=>{if(e.key==='Enter')el(b).click()};
+el('forget').onclick=()=>{show('reset',true);show('cancel',true);msg('Remove automatic access here? Local cards and V28 stay. Other devices keep access.')};
+el('cancel').onclick=()=>{show('reset',false);show('cancel',false);msg(session?'Connected':'Waiting to reconnect')};
+el('reset').onclick=async()=>{
+ if(storageWait){msg('Please retry after setup finishes.');return}
+ stop('Removing automatic access…');busy=true;
+ try{await storeLocal('forget');saved=null;show('forget',false);msg('Automatic access removed from this browser.')}
+ catch{msg('Could not remove access. Retry before leaving this device.')}
+ finally{busy=false}
+};
+window.addEventListener('message',e=>{
+ if(port||parent===window||e.origin!=='https://scorpion645.github.io'||e.source!==parent||e.data?.action!=='v29-start'||!e.ports[0])return;
+ port=e.ports[0];vault=e.data.vault;show('old',!!vault);
+ port.onmessage=({data})=>{
+  if(data.revoked){saved=null;stop('Automatic access removed.');return}
+  if(data.init){
+   saved=data.record;
+   if(saved){show('forget',true);connect('auto')}
+   else{show('setup',true);msg(data.failed?'Browser storage unavailable.':'Local study available · set up sync once.')}
+   return
+  }
+  if(data.stored!==undefined){const w=storageWait;storageWait=null;if(w)data.stored?w.resolve():w.reject(Error('Storage failed'));return}
+  receive({data});
+ };
+ port.postMessage({action:'read'});
+});
+window.addEventListener('online',()=>{if(saved&&!session&&!busy)connect('auto')});
+window.addEventListener('pagehide',()=>stop('Closed'));
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>port?.postMessage({height:document.body.offsetHeight+16})).observe(document.body);
+const ec={name:'ECDH',namedCurve:'P-256'},gen=()=>sub.generateKey(ec,false,['deriveKey']);
+const pub=async k=>b64(await sub.exportKey('raw',k.publicKey));
+async function shared(k,other){
+ const publicKey=await sub.importKey('raw',un64(other),ec,false,[]);
+ return sub.deriveKey({name:'ECDH',public:publicKey},k.privateKey,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+}
+async function printCode(s){
+ const a=new Uint8Array(await sub.digest('SHA-256',utf.encode(s)));
+ return Array.from(a.slice(0,5),n=>n.toString(16).padStart(2,'0')).join(' ').toUpperCase()
+}
+function valid(s){
+ const [tag,expires,pk]=s.split('.');
+ return s.length<160&&tag==='ASK29'&&pk?.length===88&&Date.now()<Number(expires)&&Number(expires)<=Date.now()+660000
+}
+function select(id){el(id).focus();el(id).select();msg('Copy the selected text and transfer it privately to your other device.')}
+el('select').onclick=()=>select('out');el('copy').onclick=()=>select('response');
+el('request').onclick=async()=>{
+ try{
+  resetPair();const keys=await gen(),ask='ASK29.'+(Date.now()+600000)+'.'+await pub(keys);
+  pair={keys,ask};el('out').value=ask;el('finger').textContent=await printCode(ask);show('requestBox',true);msg('Request valid for 10 minutes. Keep this page open.')
+ }catch{msg('Pairing unavailable in this browser.')}
+};
+el('invite').oninput=()=>{approval=null;show('match',false);show('responseBox',false)};
+el('check').onclick=async()=>{
+ const ask=el('invite').value.trim();el('invite').oninput();
+ if(!valid(ask)){msg('Invalid or expired pairing request.');return}
+ el('digits').textContent=await printCode(ask);approval=ask;show('match',true);msg('Compare the code with the one on your other device.')
+};
+el('approve').onclick=async()=>{
+ const ask=approval,active=session;
+ if(!active||!ask||ask!==el('invite').value.trim()||!valid(ask))return msg('Check a fresh request first.');
+ try{
+  const keys=await gen(),lock=await shared(keys,ask.split('.')[2]),iv=random(12);
+  if(session!==active||ask!==approval)return;
+  const data=await sub.encrypt({name:'AES-GCM',iv,additionalData:utf.encode(ask)},lock,utf.encode(token));
+  const response=['OK29',await pub(keys),b64(iv),b64(data)].join('.');
+  if(session!==active||ask!==approval)return;
+  el('response').value=response;show('responseBox',true);show('match',false);msg('Send this encrypted reply back to the requesting browser.')
+ }catch{msg('Invalid request. Create a new one.')}
+};
+el('finish').onclick=async()=>{
+ try{
+  const p=pair,r=el('reply').value.trim(),[tag,pk,iv,data]=r.split('.');
+  if(!p||!valid(p.ask)||tag!=='OK29'||r.length>1200)throw Error();
+  const lock=await shared(p.keys,pk);
+  const bytes=await sub.decrypt({name:'AES-GCM',iv:un64(iv),additionalData:utf.encode(p.ask)},lock,un64(data));
+  if(pair===p&&valid(p.ask))await connect('pair',new TextDecoder().decode(bytes))
+ }catch{msg('Reply invalid or expired. Check both devices and try again.')}
+};
+})();
+</script></body></html>
