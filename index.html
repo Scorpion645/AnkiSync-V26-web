@@ -2111,11 +2111,12 @@ body:has(#ankiSimplePublisher button) #ankiSimplePublisher {display:block!import
           <input id="ankiWebBackupInput" type="file" accept=".json,application/json" class="hidden" onchange="importStudyBackup(event)">
         </div>
       </div>
-      <p class="mt-2 text-xs text-slate-400">This browser keeps a separate V26 library. Your earlier decks stay in the previous library. Restoring a JSON backup replaces the V26 library. GitHub sync is offline in this preview.</p>
+      <p class="mt-2 text-xs text-slate-400">This browser keeps a separate V26 library. Your earlier decks stay in the previous library. Restoring a JSON backup replaces the V26 library. Private sync is available for sample cards only.</p>
+      <p class="mt-3"><a href="./sync-test.html" target="_blank" rel="noopener noreferrer" class="inline-block rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white">Open private sync test ↗</a></p>
     </section>
 
     <details class="mb-4 rounded-xl border border-slate-600 p-3 text-sm">
-      <summary class="cursor-pointer font-semibold">Test sync with a sample card</summary>
+      <summary class="cursor-pointer font-semibold">Run an offline merge simulation</summary>
       <p class="my-2">Simulate two devices in memory. This test uses no personal decks and sends no data.</p>
       <button type="button" class="rounded-lg bg-indigo-600 px-3 py-2 text-white" onclick="AnkiSyncJournal.runPreviewTest()">Run local test</button>
       <output id="v26result" style="display:block;white-space:pre-line;margin-top:8px" aria-live="polite"></output>
