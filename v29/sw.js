@@ -1,6 +1,6 @@
-const prefix='ankisync-web29-',name=prefix+'3';
+const prefix='ankisync-web29-',name=prefix+'4';
 const root=self.registration.scope;
-const shell=['./','index.html','app.webmanifest','192.png','512.png','trust.html'].map(s=>new URL(s,root).href);
+const shell=['./','./?rev=4','index.html','app.webmanifest','192.png','512.png','trust.html?rev=4'].map(s=>new URL(s,root).href);
 const assets=['https://cdn.tailwindcss.com/','https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css','https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/webfonts/fa-solid-900.woff2','https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/webfonts/fa-regular-400.woff2','https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js','https://cdn.jsdelivr.net/npm/sql.js@1.15.1/dist/sql-wasm-inline.js','https://cdn.jsdelivr.net/npm/fzstd@0.1.1/umd/index.js'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(name);

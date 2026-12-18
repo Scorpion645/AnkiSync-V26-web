@@ -1,7 +1,7 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qpDArc2q6e5FgecfvjNra7/aCQEMk+358/ZMPmodiGM='; style-src 'unsafe-inline'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>V29 trusted connection</title><style>body{margin:0;font:14px system-ui;color:#97b6f6}[hidden]{display:none!important}#login:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}#remember,#pass{grid-column:1/-1}#forget{font-size:12px;padding:6px;background:#273456}#label{font-size:12px}button,input{box-sizing:border-box}input,button{font:inherit;border:1px solid #596785;border-radius:9px;padding:10px;background:#14203a;color:white}input{flex:1;min-width:0}button{background:#4f46cb;cursor:pointer}#label{display:block;margin:5px 0}body{display:flow-root;line-height:1.45}button,input,textarea{margin:4px 4px 4px 0;font-size:16px;max-width:100%}input,textarea{width:100%}textarea{box-sizing:border-box;background:#10182c;color:white;border:1px solid #596785;border-radius:8px;padding:8px}summary{cursor:pointer;font-weight:600;padding:7px 0}button{font-size:14px}#forget,#cancel{background:#273456}#reset{background:#9b3345}p{font-size:13px;margin:4px 0}b{display:block;color:#74e6cb;font: bold 19px monospace;margin:8px 0}#label{font-size:14px}</style></head><body><div id="setup" hidden>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wF+VT/fmUJ+KoCtudFMUAKqRttc0OxKrWysACBRdyt0='; style-src 'unsafe-inline'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>V29 trusted connection</title><style>body{margin:0;font:14px system-ui;color:#97b6f6}[hidden]{display:none!important}#login:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}#remember,#pass{grid-column:1/-1}#forget{font-size:12px;padding:6px;background:#273456}#label{font-size:12px}button,input{box-sizing:border-box}input,button{font:inherit;border:1px solid #596785;border-radius:9px;padding:10px;background:#14203a;color:white}input{flex:1;min-width:0}button{background:#4f46cb;cursor:pointer}#label{display:block;margin:5px 0}body{display:flow-root;line-height:1.45}button,input,textarea{margin:4px 4px 4px 0;font-size:16px;max-width:100%}input,textarea{width:100%}textarea{box-sizing:border-box;background:#10182c;color:white;border:1px solid #596785;border-radius:8px;padding:8px}summary{cursor:pointer;font-weight:600;padding:7px 0}button{font-size:14px}#forget,#cancel{background:#273456}#reset{background:#9b3345}p{font-size:13px;margin:4px 0}b{display:block;color:#74e6cb;font: bold 19px monospace;margin:8px 0}#label{font-size:14px}</style></head><body><div id="setup" hidden>
 <strong>Trust this browser once</strong>
 <p>Use only on a personal device. Anyone using this browser can access your private sync.</p>
-<div id="old" hidden><input type="password" id="pass" autocomplete="off" placeholder="Existing V28 passphrase" aria-label="Existing V28 passphrase"><button id="go">Enable automatic sync</button></div>
+<details id="old" hidden><summary>Import an encrypted V28 connection (optional)</summary><p>Only for transferring a previously saved connection. You can pair instead.</p><input type="password" id="pass" autocomplete="off" placeholder="Existing V28 passphrase" aria-label="Existing V28 passphrase"><button id="go">Import once</button></details>
 <details id="pair"><summary>Pair from another trusted device</summary>
 <p>Keep this page open. Send the request to your own trusted device using a private channel. Compare the matching numbers before approving.</p>
 <button id="request">Create pairing request</button>
@@ -111,16 +111,19 @@ async function connect(mode,value){
   if(!stored){
    try{
     const record=await wrap(token);if(session!==s)return;
-    await storeLocal('trust',record);if(session!==s)return;saved=record;stored=true;
+    const restored=await storeLocal('trust',record);
+    if(!restored||await unwrap(restored)!==key)throw Error('Readback failed');
+    if(session!==s)return;saved=restored;stored=true;
    }catch{if(session!==s)return}
   }
-  resetPair();show('setup',false);show('connected',true);show('forget',true);
-  msg(stored?'Automatic sync on · trusted browser':'Connected for this session only. Browser storage failed.');
+  resetPair();el('old').open=false;show('old',false);show('setup',false);show('connected',true);show('forget',true);
+  msg(stored?'Automatic sync on · trusted browser':'Session only · Could not verify browser storage. Use the same regular browser with site storage enabled.');
   port.postMessage({state:'on',persistent:stored});
  }catch(e){
   if(seq!==attempt)return;
-  const temporary=mode==='auto'&&s&&(!e.code||e.code>=500||e.code===429);
+  const temporary=mode==='auto'&&s&&(!e.code||e.code>=500||e.code===429||e.code===403&&e.retry>0);
   stop(temporary?'Offline or unreachable · retrying automatically':mode==='legacy'&&!s?'Check your existing V28 passphrase.':'Could not connect. Check access or pair again.');
+  if(mode==='auto'&&!temporary)port.postMessage({notice:!s?'Saved connection unreadable · Pair in Settings':'Sync paused · Check GitHub access in Settings'});
   if(temporary){port.postMessage({notice:'Offline · retrying automatically'});show('setup',false);retry=setTimeout(()=>connect('auto'),60000)}
  }finally{if(seq===attempt)busy=false}
 }
@@ -132,22 +135,22 @@ el('cancel').onclick=()=>{show('reset',false);show('cancel',false);msg(session?'
 el('reset').onclick=async()=>{
  if(storageWait){msg('Please retry after setup finishes.');return}
  stop('Removing automatic access…');busy=true;
- try{await storeLocal('forget');saved=null;show('forget',false);msg('Automatic access removed from this browser.')}
+ try{await storeLocal('forget');saved=null;show('old',!!vault);show('forget',false);msg('Automatic access removed from this browser.')}
  catch{msg('Could not remove access. Retry before leaving this device.')}
  finally{busy=false}
 };
 window.addEventListener('message',e=>{
  if(port||parent===window||e.origin!=='https://scorpion645.github.io'||e.source!==parent||e.data?.action!=='v29-start'||!e.ports[0])return;
- port=e.ports[0];vault=e.data.vault;show('old',!!vault);
+ port=e.ports[0];vault=e.data.vault;show('old',false);
  port.onmessage=({data})=>{
   if(data.revoked){saved=null;stop('Automatic access removed.');return}
   if(data.init){
    saved=data.record;
    if(saved){show('forget',true);port.postMessage({notice:'Reconnecting…'});connect('auto')}
-   else{port.postMessage({notice:vault?'Local only · Unlock once in Settings':'Local only · Pair in Settings'});show('setup',true);msg(data.failed?'Browser storage unavailable.':'Local study available · set up sync once.')}
+   else{show('old',!!vault&&!data.failed);port.postMessage({notice:data.failed?'Local only · Browser storage unavailable':'Local only · Pair in Settings'});show('setup',true);msg(data.failed?'Browser storage unavailable.':'Local study available · set up sync once.')}
    return
   }
-  if(data.stored!==undefined){const w=storageWait;storageWait=null;if(w)data.stored?w.resolve():w.reject(Error('Storage failed'));return}
+  if(data.stored!==undefined){const w=storageWait;storageWait=null;if(w)data.stored?w.resolve(data.record):w.reject(Error('Storage failed'));return}
   receive({data});
  };
  port.postMessage({action:'read'});

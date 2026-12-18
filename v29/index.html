@@ -14519,7 +14519,7 @@ function offline(){
  connected=false;epoch++;catalog=null;caches.clear();errors.clear();notes.clear();checked=-1;
  for(const w of awaiting.values())w.reject(Error('Session ended'));awaiting.clear();
  for(const id of Object.keys(appState.decks))if(appState.decks[id].githubV27)note(id,'Local · reconnect to sync');
- status('Local only · Connect in Settings');controls();
+ status('Local only · Sync settings');controls();
 }
 function rpc(session,path,content,sha){
  if(session!==epoch||!connected)return Promise.reject(Error('Disconnected'));
@@ -14792,7 +14792,8 @@ frame.onload=()=>{
    try{
     const record=await trustStore(m.action,m.record);
     if(m.action==='forget')trustChannel?.postMessage('forget');
-    localPort.postMessage(init?{init:true,record}:{stored:true});
+    const restored=m.action==='trust'?await trustStore('read'):undefined;
+    localPort.postMessage(init?{init:true,record}:{stored:true,record:restored});
    }catch{localPort.postMessage(init?{init:true,failed:true}:{stored:false})}
    return
   }
@@ -14805,7 +14806,7 @@ frame.onload=()=>{
  let vault=null;try{vault=JSON.parse(localStorage.getItem(vaultName)||'null')}catch{}
  frame.contentWindow.postMessage({action:'v29-start',vault},'*',[channel.port2]);
 };
-frame.src='./trust.html';
+frame.src='./trust.html?rev=4';
 $('active').onchange=controls;
 for(const k of ['new','open','check','save','recover','stars'])$(k).onclick=()=>run(k);
 window.v26CopyChanged=()=>{if(!locked){changed();if(connected&&!busy)status('Checking for saved edits…')}};
@@ -14813,7 +14814,7 @@ window.v26CopyMenu=controls;
 document.addEventListener('visibilitychange',()=>run());
 window.addEventListener('online',()=>run());
 window.addEventListener('pagehide',offline);
-window.addEventListener('pageshow',e=>{if(e.persisted)frame.src='./trust.html'});
+window.addEventListener('pageshow',e=>{if(e.persisted)frame.src='./trust.html?rev=4'});
 window.addEventListener('offline',()=>{
  checked=-1;for(const id of notes.keys())note(id,'Offline · local only');status('Offline · keep this device’s local data until reconnected.');
 });
