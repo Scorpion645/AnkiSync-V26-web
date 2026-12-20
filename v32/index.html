@@ -2,11 +2,11 @@
 
 <html lang="en">
 <head>
-<meta name="ankisync-ui-revision" content="32-preview"><link rel="apple-touch-icon" href="../v31/192.png"><meta name="theme-color" content="#10182c">
+<meta name="ankisync-ui-revision" content="32"><link rel="apple-touch-icon" href="../v31/192.png"><meta name="theme-color" content="#10182c">
 <script>window.AnkiIndependentMode=()=>true;</script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <title>AnkiSync v32-preview — Study library</title>
+  <title>AnkiSync v32 — Study library</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
@@ -1544,9 +1544,9 @@ body:has(#view-study:not(.hidden)) #tools31{margin:0 0 6px}
   <input type="file" id="files31" multiple accept=".apkg,.json" hidden>
   <button id="open31">Open files</button>
   <button id="folder31" hidden>Connect folder</button>
-  <button id="recover31" hidden>Create separate copy</button>
+  <select aria-label="Linked deck" id="deck32" hidden style="max-width:240px;color:inherit;background:inherit"></select>
   <button id="export31" hidden>Export updates</button>
-  <button id="merge31" hidden>Consolidate</button>
+  <button id="merge31" hidden>Sync now</button>
   <button id="leave31" hidden>Disconnect</button>
 </section>
     <div id="appTabBar" class="flex bg-slate-800/90 p-1.5 rounded-2xl border border-slate-700/60 mb-6 shadow-lg overflow-x-auto transition-all duration-300">
@@ -2989,7 +2989,7 @@ function promptCreateDeck() {
 
     window.addEventListener('DOMContentLoaded', async () => {
       if(navigator.locks && !await new Promise(resolve=>{
-        navigator.locks.request('AnkiSync31-library',{ifAvailable:true},lock=>{
+        navigator.locks.request('AnkiSync32-library',{ifAvailable:true},lock=>{
           resolve(!!lock);
           if(lock)return new Promise(()=>{});
         }).catch(()=>resolve(true));
@@ -3013,7 +3013,7 @@ function promptCreateDeck() {
       F31.boot();
 
       window.addEventListener('storage', (e) => {
-        if (e.key === 'V31-Web:anki_shared_clipboard') {
+        if (e.key === 'V32-Web:anki_shared_clipboard') {
           checkPasteVisibility();
         }
       });
@@ -3038,7 +3038,7 @@ function promptCreateDeck() {
         const watchdog = setTimeout(() => finish(false,
           new Error('IndexedDB did not open within 5 seconds; another tab or browser storage policy may be blocking it.')), 5000);
         try {
-          request = indexedDB.open('AnkiSyncDB-V31-Web', 1);
+          request = indexedDB.open('AnkiSyncDB-V32-Web', 1);
           request.onerror = () => finish(false, request.error || new Error('IndexedDB open request failed'));
           request.onblocked = () => finish(false, new Error('IndexedDB upgrade blocked by another open tab'));
           request.onsuccess = e => {
@@ -3077,14 +3077,14 @@ function promptCreateDeck() {
     async function ankiReadBrowserBackup() {
       const candidates=[];
       try {
-        const legacy=localStorage.getItem('V31-Web:' + ANKI_BROWSER_BACKUP_KEY);
+        const legacy=localStorage.getItem('V32-Web:' + ANKI_BROWSER_BACKUP_KEY);
         if (legacy) {
           const parsed=JSON.parse(legacy);
           if (ankiValidStoredState(parsed)) candidates.push(parsed);
         }
       } catch(error) { console.warn('Could not read older browser backup:',error); }
       try {
-        const compressed=localStorage.getItem('V31-Web:' + ANKI_BROWSER_COMPRESSED_BACKUP_KEY);
+        const compressed=localStorage.getItem('V32-Web:' + ANKI_BROWSER_COMPRESSED_BACKUP_KEY);
         if (compressed) {
           const envelope=JSON.parse(compressed);
           if (envelope.__ankiStorageFormat !== 'gzip-base64-v1' || !envelope.data)
@@ -3107,7 +3107,7 @@ function promptCreateDeck() {
       try {
         const value = serialized === null ? JSON.stringify(snapshot) : serialized;
         if (value.length > ANKI_BROWSER_BACKUP_MAX_CHARS) return false;
-        localStorage.setItem('V31-Web:' + ANKI_BROWSER_BACKUP_KEY, value);
+        localStorage.setItem('V32-Web:' + ANKI_BROWSER_BACKUP_KEY, value);
         return true;
       } catch(e) { console.warn('Small browser backup unavailable:',e); return false; }
     }
@@ -3129,7 +3129,7 @@ function promptCreateDeck() {
           browserSavedAt:savedAt,
           data:btoa(binary)
         });
-        localStorage.setItem('V31-Web:' + ANKI_BROWSER_COMPRESSED_BACKUP_KEY,envelope);
+        localStorage.setItem('V32-Web:' + ANKI_BROWSER_COMPRESSED_BACKUP_KEY,envelope);
         return true;
       } catch(error) {
         ankiLastStorageError=error;
@@ -3877,7 +3877,7 @@ function promptCreateDeck() {
         const filename = `img_${idx}_${Date.now()}_${Math.random().toString(36).substring(2, 6)}.png`;
         mediaMap[String(idx)] = filename;
 
-        zip.file(filename, base64Data, { base64: true });
+        zip.file(String(idx), base64Data, { base64: true });
         return `src="${filename}"`;
       });
     }
@@ -4644,6 +4644,7 @@ function promptCreateDeck() {
         if(starredOptions){remember(starredOptions,'starred');if(window.AnkiIndependentMode())Array.from(starredOptions.querySelectorAll('button')).filter(b=>b.textContent.trim()!=='View All').forEach(b=>b.remove());moreBody.prepend(starredOptions);}
         cardEl.appendChild(more);
         ankiUXAddDeckHandle(cardEl,deckId);
+        window.F31?.tile(moreBody,deckId);
         grid.appendChild(cardEl);
       });
       emptyNotice?.classList.toggle('hidden', visibleCount > 0);
@@ -4987,7 +4988,7 @@ function ankiRefreshDeckDueCounts() {
 setInterval(ankiRefreshDeckDueCounts,15000);
 
 async function startStudy(deckId, practiceAll = false) {
-      if(!await F31.beforeStudy())return;
+      if(!await F31.beforeStudy(deckId))return;
       ankiStopDueReviewTimer();
       fullDeckPracticeMode = !!practiceAll;
       const deck = appState.decks[deckId];
@@ -5312,7 +5313,7 @@ async function startStudy(deckId, practiceAll = false) {
     function checkPasteVisibility() {
       if (!appState.clipboardCard) {
         try {
-          const storedClip = localStorage.getItem('V31-Web:' + 'anki_shared_clipboard');
+          const storedClip = localStorage.getItem('V32-Web:' + 'anki_shared_clipboard');
           if (storedClip) appState.clipboardCard = JSON.parse(storedClip);
         } catch(e) {}
       }
@@ -5376,7 +5377,7 @@ async function startStudy(deckId, practiceAll = false) {
           cards: cards.map(card => ankiCopyCardData(card, false))
         };
         appState.clipboardCard = null; 
-        try { localStorage.removeItem('V31-Web:' + 'anki_shared_clipboard'); } catch (_) {}
+        try { localStorage.removeItem('V32-Web:' + 'anki_shared_clipboard'); } catch (_) {}
         checkPasteVisibility();
         showToast(`${cards.length} card${cards.length === 1 ? '' : 's'} copied. Open the destination deck and press Paste.`);
         return cards.length;
@@ -5476,7 +5477,7 @@ async function startStudy(deckId, practiceAll = false) {
       ankiCardBatchClipboard = null;
       const clipboardPayload = ankiCopyCardData(card, false);
       appState.clipboardCard = clipboardPayload;
-      try { localStorage.setItem('V31-Web:' + 'anki_shared_clipboard',JSON.stringify(clipboardPayload)); }
+      try { localStorage.setItem('V32-Web:' + 'anki_shared_clipboard',JSON.stringify(clipboardPayload)); }
       catch(e) { console.warn('Single-card clipboard not persisted; in-page copy still works:',e); }
       checkPasteVisibility();
       showToast('Card copied to clipboard!');
@@ -5491,7 +5492,7 @@ async function startStudy(deckId, practiceAll = false) {
       if (!Array.isArray(copied) || !copied.length) {
         if(!appState.clipboardCard) {
           try {
-            const storedClip=localStorage.getItem('V31-Web:' + 'anki_shared_clipboard');
+            const storedClip=localStorage.getItem('V32-Web:' + 'anki_shared_clipboard');
             if(storedClip) appState.clipboardCard=JSON.parse(storedClip);
           } catch (_) {}
         }
@@ -7984,7 +7985,7 @@ function saveCardEdits() {
         const bytes31=isRawAnkiDatabase?null:await file.arrayBuffer();
         if(bytes31&&bytes31.byteLength!==file.size)throw Error(file.name+' could not be read completely. Download it and retry.');
         const zip = isRawAnkiDatabase ? {files:{}, file:() => null} : await AnkiSyncCompact.expand(await JSZip.loadAsync(bytes31));
-        if(zip.file('ankisync-v31.json'))throw Error('Use Open files to open Main.apkg with its updates.');
+        if(zip.file('ankisync-v31.json'))throw Error('Use Open files for a linked archive and its updates.');
         progressBar.style.width = '30%';
         statusText.innerText = "Processing media files into IndexedDB storage...";
         percentText.innerText = "30%";
@@ -8276,6 +8277,16 @@ function saveCardEdits() {
         }
 
         const deckNames = Object.keys(importedCardsByDeck);
+        if(options.parseOnly){
+          dbInstance.close();dbInstance=null;
+          progressContainer.classList.add('hidden');
+          if(deckNames.length!==1)throw Error('Choose a single-deck archive. Use Import for multiple decks.');
+          const name=deckNames[0],id='deck_'+crypto.randomUUID(),cards=importedCardsByDeck[name];
+          if(!cards.length)throw Error('No cards found. Archive unchanged.');
+          return {id,name,category:ankiLinkedSnapshot?.category||'General',sourceFileName:file.name,
+            sourceInternalDeckName:name,cards,lastIndex:importedLastIndexByDeck[name]||0,
+            lastCardId:linkedLastCardIdByDeck[name]||portableProgress?.decks?.find(d=>d.name===name)?.lastCardId||null};
+        }
         if (deckNames.length === 0) {
           throw new Error("No decks found in the imported file.");
         }
@@ -8547,7 +8558,7 @@ function saveCardEdits() {
       body.classList.toggle('light-mode');
 
       const isLight = body.classList.contains('light-mode');
-      try {localStorage.setItem('V31-Web:' + 'anki_theme', isLight ? 'light' : 'dark');}catch(e){}
+      try {localStorage.setItem('V32-Web:' + 'anki_theme', isLight ? 'light' : 'dark');}catch(e){}
 
       if (isLight) {
         themeIcon.className = "fa-solid fa-moon";
@@ -8560,7 +8571,7 @@ function saveCardEdits() {
 
     window.addEventListener('DOMContentLoaded', () => {
       let savedTheme='';
-      try {savedTheme=localStorage.getItem('V31-Web:' + 'anki_theme')||'';} catch(e) {}
+      try {savedTheme=localStorage.getItem('V32-Web:' + 'anki_theme')||'';} catch(e) {}
       if (savedTheme === 'light') {
         document.body.classList.add('light-mode');
         const themeIcon = document.getElementById('themeIcon');
@@ -8721,8 +8732,8 @@ return {hash,sameCards:(a,b)=>hash(a)===hash(b)};});</script>
 
 const ankiUXOrderKey='AnkiSync.deck-tile-order.v1';
 const ankiUXViewKey='AnkiSync.ungraded-views.v1';
-function ankiUXRead(key,fallback){try{return JSON.parse(localStorage.getItem('V31-Web:' + key)||'null')??fallback;}catch(_){return fallback;}}
-function ankiUXWrite(key,value){try{localStorage.setItem('V31-Web:' + key,JSON.stringify(value));return true;}catch(_){return false;}}
+function ankiUXRead(key,fallback){try{return JSON.parse(localStorage.getItem('V32-Web:' + key)||'null')??fallback;}catch(_){return fallback;}}
+function ankiUXWrite(key,value){try{localStorage.setItem('V32-Web:' + key,JSON.stringify(value));return true;}catch(_){return false;}}
 function ankiUXDeckOrder(){
  const ids=Object.keys(appState.decks||{}),raw=ankiUXRead(ankiUXOrderKey,[]),known=Array.isArray(raw)?raw.filter(x=>typeof x==='string'&&ids.includes(x)):[];
  const base=ids.slice().sort((a,b)=>Number(ankiIsStarDeck(b))-Number(ankiIsStarDeck(a)));
@@ -8861,6 +8872,6 @@ function ankiSetCardZoom(value){if(!Number.isFinite(value))return;ankiCardZoomFa
 })();
 </script>
 
-<script src="./engine.js?v=32-preview"></script>
-<script src="./library.js?v=32-preview"></script>
+<script src="./engine.js?v=32"></script>
+<script src="./library.js?v=32"></script>
 </body></html>
