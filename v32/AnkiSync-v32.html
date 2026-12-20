@@ -2,11 +2,11 @@
 
 <html lang="en">
 <head>
-<meta name="ankisync-ui-revision" content="32.2"><link rel="apple-touch-icon" href="../v31/192.png"><meta name="theme-color" content="#10182c">
+<meta name="ankisync-ui-revision" content="32.3"><link rel="apple-touch-icon" href="../v31/192.png"><meta name="theme-color" content="#10182c">
 <script>window.AnkiIndependentMode=()=>true;</script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <title>AnkiSync v32.2 — Study library</title>
+  <title>AnkiSync v32.3 — Study library</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
@@ -7985,6 +7985,12 @@ function saveCardEdits() {
         const bytes31=isRawAnkiDatabase?null:await file.arrayBuffer();
         if(bytes31&&bytes31.byteLength!==file.size)throw Error(file.name+' could not be read completely. Download it and retry.');
         const zip = isRawAnkiDatabase ? {files:{}, file:() => null} : await AnkiSyncCompact.expand(await JSZip.loadAsync(bytes31));
+        if(!folderBatch&&!refreshDeckId&&!options.multiImport&&!options.parseOnly&&
+           document.getElementById('ankiImportTargetDeck')?.value==='__new__'&&
+           zip.file('ankisync-linked-state.json')&&!zip.file('ankisync-v31.json')&&!zip.file('ankisync-starred-links.json')){
+          progressContainer.classList.add('hidden');event.target.value='';
+          return F31.manualSnapshot(zip,file.name);
+        }
         if(zip.file('ankisync-v31.json'))throw Error('Use Open files for a linked archive and its updates.');
         progressBar.style.width = '30%';
         statusText.innerText = "Processing media files into IndexedDB storage...";
@@ -9069,7 +9075,7 @@ globalThis.Engine31=(()=>{
 'use strict';
 window.F31=(()=>{
   const E=Engine31,$=id=>document.getElementById(id),folders=new Map(),hash=AnkiSyncMergeCore.hash;
-  let active='',ready=false,busy=false,timer,generation=0,writing=Promise.resolve();
+  let notice='',active='',ready=false,busy=false,timer,generation=0,writing=Promise.resolve();
   const states=()=>appState.sync31||{};
   const dataFor=d=>E.copy({decks:{[d.id]:d},categories:[],pendingStarredLinks:[],starredCollectionDeleted:false});
   function status(message,error=false){
@@ -9093,8 +9099,8 @@ window.F31=(()=>{
   function fail(e){if(e.name==='AbortError')normal();else status(e.message||String(e),true)}
   async function run(fn){
     if(!ready||busy){status('Sync in progress · Try again shortly');return false;}
-    busy=true;
-    try{await fn();normal();return true}catch(e){fail(e);return false}finally{busy=false}
+    busy=true;notice='';
+    try{await fn();if(!notice)normal();return true}catch(e){fail(e);return false}finally{busy=false}
   }
   function remembered(id,value){
     return new Promise(resolve=>{
@@ -9159,6 +9165,47 @@ window.F31=(()=>{
     E.check(await saveLocalState(),'Browser save failed. Keep this page open and export pending changes.');
     if(dir)await remembered(id,dir);
   }
+  async function openSnapshot(zip,name,g){
+    const snapshot=await ankiReadImportLinkedState(zip,{name});
+    E.check(snapshot,'Missing AnkiSync deck data.');
+    const cards=snapshot.cards,ids=new Set(cards.map(c=>String(c.id)));
+    E.check(ids.size===cards.length,'Repeated card ID. Browser decks unchanged.');
+    const title=String(snapshot.deckName||ankiImportFileStem(name)).trim();
+    const saved=Object.values(appState.decks);
+    const exact=saved.find(d=>!ankiIsStarDeck(d.id)&&d.cards?.length===cards.length&&
+      (d.name===title||d.sourceFileName===name||d.sourceInternalDeckName===title)&&
+      d.cards.every((c,i)=>JSON.stringify(c)===JSON.stringify(cards[i])));
+    E.check(g===generation,'A local edit was saved. Reopen the file.');
+    const id=exact?.id||'deck_'+E.uid();
+    if(!exact){
+      const taken=new Set(saved.map(d=>d.name));
+      let label=title,n=1;
+      while(taken.has(label)){
+        label=title+' · '+cards.length+' cards'+(n>1?' ('+n+')':'');
+        n++;
+      }
+      const category=String(snapshot.category||'General');
+      appState.decks[id]={id,name:label,category,cards,sourceFileName:name,sourceInternalDeckName:title,
+        lastIndex:Math.min(cards.length-1,Math.max(0,Number(snapshot.lastIndex)||0)),lastCardId:snapshot.lastCardId??null};
+      if(!appState.categories.includes(category))appState.categories.push(category);
+    }
+    appState.selectedCategory='ALL';
+    ankiUXWrite(ankiUXOrderKey,[id,...ankiUXDeckOrder().filter(k=>k!==id)]);
+    switchTab('decks');renderCategories();renderDecks();
+    const stored=await saveLocalState();
+    const msg=name+' · '+cards.length+' cards · '+(exact?'Already loaded':'Opened locally')+' · Original unchanged';
+    notice=stored?msg:msg+' · Browser storage full. Keep this tab open.';
+    status(notice,!stored);
+    const tile=document.querySelector('[data-anki-due-count="'+CSS.escape(id)+'"]')?.closest('.anki-deck-tile');
+    if(tile){
+      tile.style.outline='2px solid #34d399';
+      tile.scrollIntoView({block:'center'});
+    }
+    showToast(notice,!stored);
+  }
+  async function manualSnapshot(zip,name){
+    return run(()=>openSnapshot(zip,name,generation));
+  }
   async function inspect(file,name){
     E.check(file?.size,name+' is empty. Download it in iCloud Drive and try again.');
     const zip=await JSZip.loadAsync(await file.arrayBuffer(),{checkCRC32:true});
@@ -9170,6 +9217,29 @@ window.F31=(()=>{
     status('Checking '+name+'…');
     E.check(typeof JSZip!=='undefined','Archive tools did not load. Check your connection and reload.');
     const {main,zip}=await inspect(file,name);
+    if(!expected&&!texts.length&&zip.file('ankisync-linked-state.json')&&(!dir||!main)){
+      if(!main){
+        await AnkiSyncCompact.expand(zip);
+        if(!dir)return openSnapshot(zip,name,g);
+        const snapshot=await ankiReadImportLinkedState(zip,{name});
+        const choice=await choose(name+' · '+snapshot.cards.length+' cards',[
+          {kind:'local',label:'Open locally · Leave iCloud file unchanged'},
+          {kind:'link',label:'Link for web sync · Write to this file'}
+        ]);
+        if(choice.kind==='local')return openSnapshot(zip,name,g);
+      }else{
+        const alternate=await AnkiSyncCompact.expand(zip);
+        const snapshot=await ankiReadImportLinkedState(alternate,{name});
+        const web=main.data.decks[single(main)];
+        if(web.cards.length!==snapshot.cards.length){
+          const choice=await choose(name+' · Two saved versions',[
+            {kind:'local',label:'iPad / original · '+snapshot.cards.length+' cards'},
+            {kind:'web',label:'Web · '+web.cards.length+' cards'}
+          ]);
+          if(choice.kind==='local')return openSnapshot(alternate,name,g);
+        }
+      }
+    }
     if(!main){
       E.check(typeof initSqlJs==='function','Anki import tools did not load. Check your internet connection and reload.');
       E.check(dir&&!expected&&!texts.length,'Connect the original folder on a desktop first. Use Import for local study.');
@@ -9348,7 +9418,7 @@ window.F31=(()=>{
       const files=[...e.target.files];e.target.value='';
       if(files.length)run(async()=>{
         const archives=files.filter(f=>/\.apkg$/i.test(f.name)),updates=files.filter(f=>/\.json$/i.test(f.name));
-        E.check(archives.length===1&&updates.length+1===files.length,'Select one linked .apkg and its update files.');
+        E.check(archives.length===1&&updates.length+1===files.length,'Select one .apkg and any matching web updates.');
         await sync(null,archives[0],archives[0].name,await Promise.all(updates.map(f=>f.text())));
       });
     };
@@ -9367,7 +9437,7 @@ window.F31=(()=>{
       renderDecks();idle();setTimeout(all,0);
     });
   }
-  return {boot,changed,tile,home:all,beforeStudy:id=>folders.has(id)?run(()=>refresh(id)):!busy};
+  return {boot,changed,tile,manualSnapshot,home:all,beforeStudy:id=>folders.has(id)?run(()=>refresh(id)):!busy};
 })();
 
 </script>
