@@ -2,11 +2,11 @@
 
 <html lang="en">
 <head>
-<meta name="ankisync-ui-revision" content="32.1"><link rel="apple-touch-icon" href="../v31/192.png"><meta name="theme-color" content="#10182c">
+<meta name="ankisync-ui-revision" content="32.2"><link rel="apple-touch-icon" href="../v31/192.png"><meta name="theme-color" content="#10182c">
 <script>window.AnkiIndependentMode=()=>true;</script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <title>AnkiSync v32.1 — Study library</title>
+  <title>AnkiSync v32.2 — Study library</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
@@ -8401,24 +8401,13 @@ function saveCardEdits() {
           if(targetDeckId==='__new__' && selectedDecks.length===1){
             const incoming=importedCardsByDeck[selectedDecks[0]]||[];
             const identity=portableProgress?.decks?.find(d=>d.name===selectedDecks[0])?.sourceIdentity;
-            const matchingLoaded=Object.values(appState.decks||{}).filter(d=>!ankiIsStarDeck(d.id)&&(
-              (identity?.journalKey&&identity.journalKey===(d.ankiJournal?.key||d.ankiPortableJournalKey))||
-              (d.sourceFileName===file.name&&incoming.length&&window.AnkiSyncMergeCore?.sameCards(incoming,d.cards||[]))));
-            if(matchingLoaded.length===1){
-
+            const identical=Object.values(appState.decks||{}).find(d=>!ankiIsStarDeck(d.id)&&
+              (d.sourceFileName===file.name||(identity?.journalKey&&identity.journalKey===(d.ankiJournal?.key||d.ankiPortableJournalKey)))&&
+              incoming.length&&incoming.length===d.cards?.length&&window.AnkiSyncMergeCore?.sameCards(incoming,d.cards));
+            if(identical){
               progressContainer.classList.add('hidden');switchTab('decks');
+              showToast('Already loaded with identical cards and review data · '+incoming.length+' cards');
               event.target.value='';return;
-            }
-          }
-          if(targetDeckId==='__new__' && ankiLinkedSnapshot) {
-            const matches=Object.values(appState.decks||{}).filter(d=>
-              !ankiIsStarDeck(d.id) && d.sourceFileName===file.name);
-            if(matches.length===1){
-              if(confirm('This file contains newer AnkiSync state from '+
-                (ankiLinkedSnapshot.exportedAt||'unknown')+'. Replace the browser copy of '+
-                matches[0].name+' with its precise review stamps? Local-only changes will be lost.'))
-                targetDeckId=matches[0].id;
-              else{progressContainer.classList.add('hidden');return;}
             }
           }
           if (targetDeckId !== '__new__' && appState.decks[targetDeckId]) {
@@ -8475,10 +8464,16 @@ function saveCardEdits() {
               }
               const deckId = 'deck_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
               ankiImportedDeckIds.add(String(deckId));
+              const baseName=selectedDecks.length===1&&importedFileDeckName?importedFileDeckName:deckName;
+              const taken=new Set(Object.values(appState.decks).map(d=>d.name));
+              let uniqueName=baseName,copyNumber=1;
+              while(taken.has(uniqueName)){
+                uniqueName=baseName+' ('+importedCardsByDeck[deckName].length+' cards'+(copyNumber===1?'':' · '+copyNumber)+')';
+                copyNumber++;
+              }
               appState.decks[deckId] = {
                 id: deckId,
-                name: selectedDecks.length === 1 && importedFileDeckName
-                  ? importedFileDeckName : deckName,
+                name: uniqueName,
                 category: appState.selectedCategory === 'ALL' ? 'General' : appState.selectedCategory,
                 sourceFileName: file.name,
                 sourceInternalDeckName:deckName,
