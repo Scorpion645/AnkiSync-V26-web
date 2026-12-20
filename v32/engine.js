@@ -1,6 +1,6 @@
 'use strict';
 globalThis.Engine31=(()=>{
-  const check=(ok,msg='Invalid V31 file')=>{if(!ok)throw Error(msg)};
+  const check=(ok,msg='Invalid sync file')=>{if(!ok)throw Error(msg)};
   const copy=x=>JSON.parse(JSON.stringify(x));
   const uid=()=>crypto.randomUUID();
   const digest=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
@@ -99,7 +99,7 @@ globalThis.Engine31=(()=>{
         result.data=apply(result.data,e);
         seen.add(id);pending.delete(id);
       }
-      check(size!==pending.size,'Missing earlier update. Include the latest Main.apkg and all update files.');
+      check(size!==pending.size,'Missing earlier update. Include the latest deck archive and all update files.');
     }
     result.seen=[...seen];
     if(result.seen.length!==main.seen.length)result.revision++;
@@ -114,7 +114,7 @@ globalThis.Engine31=(()=>{
     return data;
   }
   async function read(blob){
-    const name=blob.name||'Main.apkg';
+    const name=blob.name||'deck archive';
     let data,zip;
     try{data=await bytes(blob,name)}
     catch(e){
@@ -123,9 +123,9 @@ globalThis.Engine31=(()=>{
     }
     try{zip=await JSZip.loadAsync(data,{checkCRC32:true})}
     catch{throw Error(name+' failed the archive check. Download a complete copy and keep your backups.')}
-    check(zip.file('ankisync-v31.json')&&zip.file('collection.anki2'),'Select a V31 Main.apkg. Use Import for older decks.');
+    check(zip.file('ankisync-v31.json')&&(zip.file('collection.anki2')||zip.file('collection.anki21')||zip.file('collection.anki21b')),'Select a linked deck archive.');
     const {checksum,...body}=JSON.parse(await zip.file('ankisync-v31.json').async('string'));
-    check(body.format==='AnkiSync31'&&key(body.library)&&Array.isArray(body.seen)&&Number.isSafeInteger(body.revision)&&await digest(body)===checksum,'Main.apkg failed verification');
+    check(body.format==='AnkiSync31'&&key(body.library)&&Array.isArray(body.seen)&&Number.isSafeInteger(body.revision)&&await digest(body)===checksum,'deck archive failed verification');
     rows(body.data);
     return body;
   }
@@ -159,20 +159,30 @@ globalThis.Engine31=(()=>{
     check(saved&&await digest(saved)===sum,'Write verification failed for '+name);
     return saved;
   }
-  async function publish(dir,previous,main,files,build,status,archiveName='Main.apkg'){
-    check(/\.apkg$/i.test(archiveName)&&!/[\\/]/.test(archiveName)&&archiveName!=='Previous.apkg','Invalid archive filename');
+  async function publish(dir,previous,main,files,build,status,archiveName){
+    check(/\.apkg$/i.test(archiveName)&&!/[\\/]/.test(archiveName),'Invalid archive filename');
+    const verified=new Set(main.seen);
+    for(const [path,text] of files){
+      const body=JSON.parse(text);
+      check(/^update-.*\.json$/i.test(path)&&body.library===main.library&&body.events.length&&body.events.every(e=>verified.has(e.id)),'Unmerged update retained.');
+      await merge(main,[text]);
+    }
     const name=archiveName,oldSum=previous&&await digest(previous);
-    status('Building Main.apkg…');
+    status('Building '+name+'…');
     const blob=await build({...main,checksum:await digest(main)});
     const verify=async b=>check(JSON.stringify(await read(b))===JSON.stringify(main),'Archive mismatch. Updates retained.');
     await verify(blob);
     if(previous){
       status('Saving previous version…');
-      await put(dir,'Previous.apkg',previous);
+      const backups=await dir.getDirectoryHandle('AnkiSync Backups',{create:true});
+      const folder=await backups.getDirectoryHandle(main.library,{create:true});
+      const backup=main.revision===1?'Original.apkg':'Previous.apkg';
+      if(backup==='Original.apkg')check(!await get(folder,backup),'Original backup already exists.');
+      await put(folder,backup,previous);
     }
     const current=await get(dir,name);
-    check(previous?current&&await digest(current)===oldSum:!current,'Main.apkg changed. Retry.');
-    status('Writing and verifying Main.apkg…');
+    check(previous?current&&await digest(current)===oldSum:!current,'deck archive changed. Retry.');
+    status('Writing and verifying '+name+'…');
     await verify(await put(dir,name,blob));
     status('Removing verified updates…');
     for(const [path,text] of files){
