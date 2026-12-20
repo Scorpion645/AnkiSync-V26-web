@@ -2,11 +2,11 @@
 
 <html lang="en">
 <head>
-<meta name="ankisync-ui-revision" content="32.2"><link rel="apple-touch-icon" href="../v31/192.png"><meta name="theme-color" content="#10182c">
+<meta name="ankisync-ui-revision" content="32.3"><link rel="apple-touch-icon" href="../v31/192.png"><meta name="theme-color" content="#10182c">
 <script>window.AnkiIndependentMode=()=>true;</script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <title>AnkiSync v32.2 — Study library</title>
+  <title>AnkiSync v32.3 — Study library</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
@@ -7985,6 +7985,12 @@ function saveCardEdits() {
         const bytes31=isRawAnkiDatabase?null:await file.arrayBuffer();
         if(bytes31&&bytes31.byteLength!==file.size)throw Error(file.name+' could not be read completely. Download it and retry.');
         const zip = isRawAnkiDatabase ? {files:{}, file:() => null} : await AnkiSyncCompact.expand(await JSZip.loadAsync(bytes31));
+        if(!folderBatch&&!refreshDeckId&&!options.multiImport&&!options.parseOnly&&
+           document.getElementById('ankiImportTargetDeck')?.value==='__new__'&&
+           zip.file('ankisync-linked-state.json')&&!zip.file('ankisync-v31.json')&&!zip.file('ankisync-starred-links.json')){
+          progressContainer.classList.add('hidden');event.target.value='';
+          return F31.manualSnapshot(zip,file.name);
+        }
         if(zip.file('ankisync-v31.json'))throw Error('Use Open files for a linked archive and its updates.');
         progressBar.style.width = '30%';
         statusText.innerText = "Processing media files into IndexedDB storage...";
@@ -8868,5 +8874,5 @@ function ankiSetCardZoom(value){if(!Number.isFinite(value))return;ankiCardZoomFa
 </script>
 
 <script src="./engine.js?v=32"></script>
-<script src="./library.js?v=32.1"></script>
+<script src="./library.js?v=32.3"></script>
 </body></html>
