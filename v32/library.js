@@ -18,7 +18,7 @@ window.F31=(()=>{
   }
   function normal(){
     const s=states()[active];
-    status(!s?(window.showDirectoryPicker?'Choose a folder with one original .apkg':'Manual sync · Select a linked .apkg and its JSON updates'):
+    status(!s?(window.showDirectoryPicker?'Choose your Anki folder, then select a deck':'Manual sync · Select a linked .apkg and its JSON updates'):
       s.name+' · '+(folders.has(active)?'Folder connected · iCloud upload unconfirmed':'Manual transfer')+
       (s.pending.length?' · '+s.pending.length+' awaiting consolidation':' · Revision '+s.revision));
   }
@@ -105,7 +105,7 @@ window.F31=(()=>{
     if(!main){
       E.check(typeof initSqlJs==='function','Anki import tools did not load. Check your internet connection and reload.');
       E.check(dir&&!expected&&!texts.length,'Connect the original folder on a desktop first. Use Import for local study.');
-      for await(const path of dir.keys())E.check(!/^update-.*\.json$/i.test(path),'Unlinked archive with updates. Restore the linked archive before syncing.');
+      await checkUnlinked(dir,name);
       const deck=await handleAnkiFileUpload({target:{files:[new File([file],name)],value:''}},{parseOnly:true,folderBatch:true});
       E.check(!Object.values(states()).some(s=>s.name===name),'A deck with this filename is already linked. Check the original folder.');
       E.check(confirm('Link '+name+' ('+deck.cards.length+' cards)? A backup will be verified before adding AnkiSync data to this archive. Its original Anki database stays unchanged. Use Save As for an updated Anki export.'),'Link cancelled.');
@@ -126,7 +126,11 @@ window.F31=(()=>{
       for await(const path of dir.keys())if(/^update-.*\.json$/i.test(path)){
         const update=await E.get(dir,path);
         E.check(update,'An update moved. Retry sync.');
-        files.set(path,await update.text());
+        const text=await update.text();
+        let info;
+        try{info=JSON.parse(text)}catch{throw Error(path+' is incomplete. Wait for iCloud to finish downloading it.')}
+        E.check(info.format==='AnkiSync31-update'&&info.library,'Unrecognized update '+path+'. Files retained.');
+        if(info.library===main.library)files.set(path,text);
       }
       texts=[...files.values()];
     }
@@ -151,14 +155,86 @@ window.F31=(()=>{
   async function rebuild(name,body){
     return (await saveAllDecksToFile(null,{buildOnly:true,exportFilename:name,state31:body})).blob;
   }
+  function choose(title,options){
+    return new Promise((resolve,reject)=>{
+      const box=document.createElement('dialog'),h=document.createElement('h2');
+      box.style.cssText='width:min(440px,92vw);max-height:78vh;overflow:auto;margin:auto;border:1px solid #475569;border-radius:18px;background:#10182c;color:#f8fafc;padding:20px;box-shadow:0 20px 70px #0007';
+      h.textContent=title;h.style.cssText='font-size:17px;font-weight:600;overflow-wrap:anywhere;margin-bottom:16px';
+      box.append(h);
+      let picked;
+      for(const option of [...options,{label:'Cancel'}]){
+        const b=document.createElement('button');
+        b.type='button';b.textContent=option.label;
+        b.style.cssText='display:block;width:100%;margin:6px 0;padding:12px;text-align:left;border-radius:9px;overflow-wrap:anywhere;background:'+(option.kind==='file'?'#4338ca':'#25324a');
+        b.onclick=()=>{picked=option;box.close()};
+        box.append(b);
+      }
+      box.onclose=()=>{box.remove();if(picked?.kind)resolve(picked);else reject(new DOMException('Cancelled','AbortError'))};
+      document.body.append(box);box.showModal();
+    });
+  }
+  async function browse(root,id){
+    const stack=[root];
+    while(true){
+      const dir=stack.at(-1),files=[],children=[];
+      for await(const [name,entry] of dir.entries()){
+        if(entry.kind==='directory'){
+          if(name!=='AnkiSync Backups'&&!name.startsWith('.'))children.push({kind:'folder',label:'Folder · '+name,dir:entry});
+        }else if(/\.apkg$/i.test(name)&&!name.startsWith('._'))files.push({kind:'file',label:name,name,dir});
+      }
+      const sort=(a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true});
+      const wanted=states()[id]?.name;
+      const match=files.find(x=>x.name===wanted);
+      if(match)return match;
+      if(!id&&files.length===1&&!children.length)return files[0];
+      const options=[...files.sort(sort),...children.sort(sort)];
+      if(!files.length&&!id){
+        for(const [key,d] of Object.entries(appState.decks)){
+          if(!states()[key]&&!ankiIsStarDeck(key)&&d.cards.length)options.push({kind:'copy',label:'Create a copy of '+d.name,dir,id:key});
+        }
+        options.push({kind:'import',label:'Import a deck from another location'});
+      }
+      if(stack.length>1)options.push({kind:'back',label:'Back to '+stack.at(-2).name});
+      const title=dir.name+' · '+(files.length?files.length+' .apkg '+(files.length===1?'file':'files'):'No .apkg files here');
+      const item=await choose(title,options);
+      if(item.kind==='folder')stack.push(item.dir);
+      else if(item.kind==='back')stack.pop();
+      else return item;
+    }
+  }
+  async function checkUnlinked(dir,name){
+    const unknown=new Set();
+    for await(const path of dir.keys())if(/^update-.*\.json$/i.test(path)){
+      const file=await E.get(dir,path);
+      const update=JSON.parse(await file.text());
+      E.check(update.format==='AnkiSync31-update'&&update.library,'Unrecognized update. Files retained.');
+      unknown.add(update.library);
+    }
+    if(!unknown.size)return;
+    for await(const [path,entry] of dir.entries()){
+      if(entry.kind!=='file'||path===name||! /\.apkg$/i.test(path))continue;
+      try{
+        const sibling=await E.read(await entry.getFile());
+        unknown.delete(sibling.library);
+      }catch{}
+      if(!unknown.size)return;
+    }
+    throw Error('This folder contains updates without a matching linked archive. Restore the linked deck before connecting '+name+'.');
+  }
   async function connect(id=''){
-    const dir=await showDirectoryPicker({mode:'readwrite',id:'anki32'});
+    const root=await showDirectoryPicker({mode:'readwrite',id:'anki32'});
     await writing;
-    const names=[];
-    for await(const path of dir.keys())if(/\.apkg$/i.test(path))names.push(path);
-    if(!names.length&&id&&!states()[id]){
-      for await(const path of dir.keys())throw Error('Choose an empty folder for a new copy.');
+    const item=id&&!states()[id]?{kind:'copy',dir:root,id}:await browse(root,id);
+    if(item.kind==='import'){
+      switchTab('import');$('ankiFileInput').click();return;
+    }
+    const dir=item.dir;
+    if(item.kind==='copy'){
+      id=item.id;
+      E.check(appState.decks[id]&&!states()[id],'Local deck is no longer available.');
       const d=appState.decks[id],name=/\.apkg$/i.test(d.sourceFileName)?d.sourceFileName:d.name.replace(/[\\/:*?"<>|]/g,'_')+'.apkg';
+      await checkUnlinked(dir,name);
+      E.check(!await E.get(dir,name),name+' already exists. Use Connect folder to select it.');
       E.check(confirm('Create '+name+' in '+dir.name+'? This browser will consolidate updates.'),'Cancelled.');
       const first={format:'AnkiSync31',library:E.uid(),publisher:device(),revision:1,seen:[],data:dataFor(d)};
       const g=generation;
@@ -166,12 +242,10 @@ window.F31=(()=>{
       E.check(g===generation,'Deck changed during creation. Local edits kept.');
       await install(first,first,name,dir);
     }else{
-      E.check(names.length===1,'Select a folder containing one .apkg. For a new copy use the deck menu and an empty folder.');
-      const name=names[0];
-      E.check(!id||states()[id],'For a local copy select an empty folder. Use Connect folder above to open an existing archive.');
+      const name=item.name;
       await sync(dir,await E.get(dir,name),name,[],id);
     }
-    idle();
+    switchTab('decks');idle();
   }
   async function refresh(id){
     await writing;
@@ -181,7 +255,7 @@ window.F31=(()=>{
     await sync(dir,file,name,[],id);
   }
   function all(){
-    if(!folders.size)return;
+    if(busy||!folders.size)return;
     run(async()=>{const errors=[];for(const id of folders.keys())if(appState.decks[id]){
       try{await refresh(id)}catch(e){errors.push(e.message)}
     }E.check(!errors.length,errors.join(' '))});
