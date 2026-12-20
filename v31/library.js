@@ -3,6 +3,8 @@ window.F31=(()=>{
   const E=Engine31,$=id=>document.getElementById(id),mainName='Main.apkg';
   const snapshot=()=>E.copy({decks:appState.decks,categories:appState.categories,starredCollectionDeleted:!!appState.starredCollectionDeleted,pendingStarredLinks:appState.pendingStarredLinks||[]});
   let folder=null,ready=false,busy=false,timer,writing=Promise.resolve(),generation=0,problem='';
+  let recoveryParent=null;
+  const isFolder=name=>name==='AnkiSync31'||/^AnkiSync31-Copy-[a-f0-9]{12}$/.test(name);
   const studying=()=>!$('view-study').classList.contains('hidden');
   const state=()=>appState.sync31;
   const pending=()=>state()?.pending||[];
@@ -13,17 +15,21 @@ window.F31=(()=>{
     $('merge31').hidden=!folder;
     $('folder31').hidden=!!folder||!window.showDirectoryPicker;
     $('open31').hidden=!!folder;
+    $('recover31').hidden=!error||!recoveryParent||!!state()||!!folder;
+    $('open31').textContent=window.showDirectoryPicker?'Open files':'Open from Files';
     $('leave31').hidden=!folder;
   }
   function fail(e){
     if(e.name==='AbortError')return;
     problem=e.message||String(e);
+    if(/End of data reached|Corrupted zip/i.test(problem))problem='Could not read the complete archive. Check its size and download it before retrying.';
     status(problem,true);
   }
   function normal(){
     if(problem)return status(problem,true);
     if(folder)return status('Saved in '+folder.name+' · iCloud upload unconfirmed');
     if(pending().length)return status(pending().length+' pending · Export and upload to iCloud Drive');
+    if(!window.showDirectoryPicker&&!state())return status('Manual transfer · Choose Main.apkg and update files from iCloud Drive');
     status(state()?'Main.apkg · Revision '+state().revision+' · Manual transfer':'Open Main.apkg and updates, or import your original decks');
   }
   function download(blob,name){
@@ -116,7 +122,7 @@ window.F31=(()=>{
     if(files.size)await E.publish(dir,previous,merged,files,build,status);
     E.check(g===generation,'New edits retained. Consolidate again.');
     await install(merged);
-    status('Verified in folder · Revision '+merged.revision+' · iCloud upload unconfirmed');
+    status('Verified in '+dir.name+' · Revision '+merged.revision+' · iCloud upload unconfirmed');
   }
   function remembered(value){
     return new Promise(resolve=>{
@@ -134,10 +140,21 @@ window.F31=(()=>{
     if(!id){id=E.uid();localStorage.setItem('V31-Web:publisher',id)}
     return id;
   }
-  async function connect(saved){
+  async function connect(saved,newCopy=false){
+    recoveryParent=null;
     const parent=saved||await showDirectoryPicker({mode:'readwrite',id:'anki31'});
-    const dir=parent.name==='AnkiSync31'?parent:await parent.getDirectoryHandle('AnkiSync31',{create:true});
-    const previous=await E.get(dir,mainName);
+    const dir=isFolder(parent.name)?parent:await parent.getDirectoryHandle('AnkiSync31',{create:true});
+    status('Reading '+dir.name+'/Main.apkg…');
+    let previous;
+    try{previous=await E.get(dir,mainName)}
+    catch(e){
+      if(!saved&&!state()&&/^Main.apkg returned 0 bytes/.test(e.message)&&Object.values(appState.decks).some(d=>d.cards.length)){
+        for await(const entry of dir.keys())if(entry!==mainName)throw e;
+        recoveryParent=parent;
+        throw Error(dir.name+'/Main.apkg returned 0 bytes. Wait for iCloud or create a separate copy of local decks.');
+      }
+      throw e;
+    }
     if(previous){
       const main=await E.read(previous);
       E.check(main.publisher===device(),'Only the original publishing browser can consolidate. Use Open files on this device.');
@@ -147,7 +164,8 @@ window.F31=(()=>{
       E.check(!state(),'Select the original AnkiSync31 folder containing Main.apkg.');
       for await(const entry of dir.keys())throw Error('Folder is not empty. Restore Main.apkg before continuing.');
       E.check(Object.values(appState.decks).some(d=>d.cards.length),'Import your decks first, then choose this folder again.');
-      E.check(confirm('Create AnkiSync31/Main.apkg from all local decks? Use this browser as the only publisher. Other devices can export small updates.'),'Creation cancelled.');
+      E.check(!saved||newCopy,'Reconnect manually to create a library.');
+      if(!saved)E.check(confirm('Create '+dir.name+'/Main.apkg from all local decks? Use this browser as the only publisher.'),'Creation cancelled.');
       const g=generation;
       const main={format:'AnkiSync31',library:E.uid(),publisher:device(),revision:1,seen:[],data:snapshot()};
       await E.publish(dir,null,main,[],build,status);
@@ -180,14 +198,24 @@ window.F31=(()=>{
     E.check(events.length,'No changes to export.');
     const text=await E.pack(state().library,events);
     download(new Blob([text],{type:'application/json'}),'update-'+E.uid()+'.json');
-    status('Upload the downloaded JSON to AnkiSync31 on iCloud.com · Awaiting consolidation');
+    status('Save the downloaded JSON beside Main.apkg in iCloud Drive · Awaiting consolidation');
   }
   function boot(){
+    if(!window.showDirectoryPicker)$('files31').removeAttribute('accept');
     ready=true;normal();
     if(state()&&window.showDirectoryPicker)remembered().then(async dir=>{
       if(dir&&!busy&&!folder&&await dir.queryPermission({mode:'readwrite'})==='granted')run(()=>connect(dir));
     }).catch(()=>{});
     $('folder31').onclick=()=>run(connect);
+    $('recover31').onclick=()=>run(async()=>{
+      E.check(recoveryParent&&!state()&&!folder,'Reconnect the folder to check the file.');
+      const decks=Object.values(appState.decks),count=decks.reduce((n,d)=>n+d.cards.length,0);
+      const name='AnkiSync31-Copy-'+E.uid().replaceAll('-','').slice(0,12);
+      if(!confirm('Create '+name+'/Main.apkg from '+count+' local cards? This separate library excludes any missing decks or cloud updates. Your old files will stay untouched.'))return;
+      const dir=await recoveryParent.getDirectoryHandle(name,{create:true});
+      for await(const entry of dir.keys())throw Error('Copy folder already in use. Reconnect and retry.');
+      await connect(dir,true);
+    });
     $('leave31').onclick=()=>run(async()=>{await writing;folder=null;await remembered(null);clearTimeout(timer);normal()});
     $('merge31').onclick=()=>run(mergeFolder);
     $('export31').onclick=()=>run(send);

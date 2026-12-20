@@ -2,11 +2,11 @@
 
 <html lang="en">
 <head>
-<meta name="ankisync-ui-revision" content="31"><link rel="manifest" href="./app.webmanifest"><link rel="apple-touch-icon" href="./192.png"><meta name="theme-color" content="#10182c">
+<meta name="ankisync-ui-revision" content="31.1"><link rel="manifest" href="./app.webmanifest"><link rel="apple-touch-icon" href="./192.png"><meta name="theme-color" content="#10182c">
 <script>window.AnkiIndependentMode=()=>true;</script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <title>AnkiSync v31 — Study library</title>
+  <title>AnkiSync v31.1 — Study library</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
@@ -1544,6 +1544,7 @@ body:has(#view-study:not(.hidden)) #tools31{margin:0 0 6px}
   <input type="file" id="files31" multiple accept=".apkg,.json" hidden>
   <button id="open31">Open files</button>
   <button id="folder31" hidden>Connect folder</button>
+  <button id="recover31" hidden>Create separate copy</button>
   <button id="export31" hidden>Export updates</button>
   <button id="merge31" hidden>Consolidate</button>
   <button id="leave31" hidden>Disconnect</button>
@@ -3401,7 +3402,9 @@ function promptCreateDeck() {
 
     async function ankiValidateZipBlob(file) {
       if(!file || file.size<100) throw new Error('The selected original is empty or too small. It was NOT overwritten.');
-      const zip=await AnkiSyncCompact.expand(await JSZip.loadAsync(file));
+      const bytes=await file.arrayBuffer();
+      if(!bytes.byteLength)throw Error('The archive returned zero bytes. Save a new backup in a local folder.');
+      const zip=await AnkiSyncCompact.expand(await JSZip.loadAsync(bytes));
       if(!['collection.anki2','collection.anki21','collection.anki21b'].some(n=>zip.file(n)))
         throw new Error('The original is not a valid .apkg containing a collection database. It was NOT overwritten.');
       return zip;
@@ -7977,7 +7980,10 @@ function saveCardEdits() {
 
       try {
         const isRawAnkiDatabase = /\.(anki|anki2|anki21)$/i.test(file.name);
-        const zip = isRawAnkiDatabase ? {files:{}, file:() => null} : await AnkiSyncCompact.expand(await JSZip.loadAsync(file));
+        if(!file.size)throw Error(file.name+' is empty. Wait for iCloud or choose a complete backup.');
+        const bytes31=isRawAnkiDatabase?null:await file.arrayBuffer();
+        if(bytes31&&bytes31.byteLength!==file.size)throw Error(file.name+' could not be read completely. Download it and retry.');
+        const zip = isRawAnkiDatabase ? {files:{}, file:() => null} : await AnkiSyncCompact.expand(await JSZip.loadAsync(bytes31));
         if(zip.file('ankisync-v31.json'))throw Error('Use Open files to open Main.apkg with its updates.');
         progressBar.style.width = '30%';
         statusText.innerText = "Processing media files into IndexedDB storage...";
@@ -8855,6 +8861,6 @@ function ankiSetCardZoom(value){if(!Number.isFinite(value))return;ankiCardZoomFa
 })();
 </script>
 
-<script src="./engine.js"></script>
-<script src="./library.js"></script>
+<script src="./engine.js?v=31.1"></script>
+<script src="./library.js?v=31.1"></script>
 </body></html>
