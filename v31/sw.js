@@ -1,4 +1,4 @@
-const prefix='ankisync-web31-',name=prefix+'1';
+const prefix='ankisync-web31-',name=prefix+'2';
 const root=self.registration.scope;
 const shell=['./','index.html','app.webmanifest','192.png','512.png','engine.js','library.js'].map(s=>new URL(s,root).href);
 const assets=['https://cdn.tailwindcss.com/','https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css','https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/webfonts/fa-solid-900.woff2','https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/webfonts/fa-regular-400.woff2','https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js','https://cdn.jsdelivr.net/npm/sql.js@1.15.1/dist/sql-wasm-inline.js','https://cdn.jsdelivr.net/npm/fzstd@0.1.1/umd/index.js'];
@@ -15,6 +15,7 @@ self.addEventListener('install',e=>e.waitUntil((async()=>{
   await c.put(url,r);
  }));
  if(results[0].status!=='fulfilled')throw Error('Offline styles unavailable');
+ await self.skipWaiting();
 })()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
  for(const key of await caches.keys())if(key.startsWith(prefix)&&key!==name)await caches.delete(key);

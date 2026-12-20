@@ -99,8 +99,12 @@ window.F31=(()=>{
     compatible(main);
     for(const event of pending())if(!main.seen.includes(event.id))await writeEvent(dir,main.library,event);
     const files=new Map();
-    for await(const [path,handle] of dir.entries()){
-      if(/^update-.*\.json$/i.test(path))files.set(path,await (await handle.getFile()).text());
+    for await(const path of dir.keys()){
+      if(/^update-.*\.json$/i.test(path)){
+        const update=await E.get(dir,path);
+        E.check(update,path+' disappeared. Recheck the folder.');
+        files.set(path,await update.text());
+      }
     }
     status('Applying '+files.size+' update files…');
     const merged=await E.merge(main,files.values());
@@ -158,7 +162,11 @@ window.F31=(()=>{
     E.check(archives.length===1&&updates.length+1===files.length,'Select one V31 Main.apkg and any pending JSON updates together.');
     status('Verifying library…');
     const main=await E.read(archives[0]);compatible(main);
-    const texts=await Promise.all(updates.map(f=>f.text()));
+    const texts=await Promise.all(updates.map(async f=>{
+      const text=await f.text();
+      E.check(text.trim(),f.name+' is empty. Download it again before continuing.');
+      return text;
+    }));
     const incoming=await E.merge(main,texts);
     E.check((state()?.extra||[]).every(id=>incoming.seen.includes(id)),'Include all previously opened update files.');
     const merged=await E.merge(incoming,[await E.pack(main.library,pending())]);

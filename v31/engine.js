@@ -105,8 +105,24 @@ globalThis.Engine31=(()=>{
     if(result.seen.length!==main.seen.length)result.revision++;
     return result;
   }
+  const empty=name=>name+' returned 0 bytes. Check the size in iCloud Drive and wait for the download. Keep all backups and updates.';
+  async function bytes(file,name){
+    check(file.size>0,empty(name));
+    const data=await file.arrayBuffer();
+    check(data.byteLength>0,empty(name));
+    check(data.byteLength===file.size,name+' changed during reading. Reopen the file.');
+    return data;
+  }
   async function read(blob){
-    const zip=await JSZip.loadAsync(await blob.arrayBuffer(),{checkCRC32:true});
+    const name=blob.name||'Main.apkg';
+    let data,zip;
+    try{data=await bytes(blob,name)}
+    catch(e){
+      if(e.name==='Error')throw e;
+      throw Error(name+' could not be read. Wait for the download and select it again.');
+    }
+    try{zip=await JSZip.loadAsync(data,{checkCRC32:true})}
+    catch{throw Error(name+' failed the archive check. Download a complete copy and keep your backups.')}
     check(zip.file('ankisync-v31.json')&&zip.file('collection.anki2'),'Select a V31 Main.apkg. Use Import for older decks.');
     const {checksum,...body}=JSON.parse(await zip.file('ankisync-v31.json').async('string'));
     check(body.format==='AnkiSync31'&&key(body.library)&&Array.isArray(body.seen)&&Number.isSafeInteger(body.revision)&&await digest(body)===checksum,'Main.apkg failed verification');
@@ -114,7 +130,26 @@ globalThis.Engine31=(()=>{
     return body;
   }
   async function get(dir,name){
-    try{return await (await dir.getFileHandle(name)).getFile()}catch(e){if(e.name!=='NotFoundError')throw e;return null}
+    let found=false;
+    for(let attempt=0;attempt<4;attempt++){
+      try{
+        const handle=await dir.getFileHandle(name);
+        found=true;
+        const file=await handle.getFile();
+        const data=await bytes(file,name);
+        const current=await handle.getFile();
+        check(current.size===data.byteLength&&current.lastModified===file.lastModified,name+' changed during reading. Retry when iCloud finishes.');
+        return new Blob([data],{type:file.type});
+      }catch(e){
+        if(e.name==='NotFoundError'&&!found)return null;
+        if(e.name==='NotAllowedError'||e.name==='SecurityError')throw e;
+        if(attempt===3){
+          if(e.name==='Error')throw e;
+          throw Error(name+' is changing or unavailable. Wait for iCloud and reconnect the folder.');
+        }
+        await new Promise(resolve=>setTimeout(resolve,400*2**attempt));
+      }
+    }
   }
   async function put(dir,name,blob){
     const sum=await digest(blob);
