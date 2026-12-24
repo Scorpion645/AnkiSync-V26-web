@@ -8,11 +8,11 @@ window.shared37=true;window.prefix37='AS37-volatile';
 window.storage37={getItem:()=>null,setItem(){},removeItem(){}};
 addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 </script>
-<meta name="ankisync-ui-revision" content="37"><meta name="theme-color" content="#10182c">
+<meta name="ankisync-ui-revision" content="38"><meta name="theme-color" content="#10182c">
 <script>window.AnkiIndependentMode=()=>true;</script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <title>AnkiSync v37 — Dropbox Enhanced</title>
+  <title>AnkiSync v38 — Dropbox</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
@@ -1468,8 +1468,6 @@ root.ankiCompactCheck=()=>{
 .anki-deck-tile .anki-plain-sync {margin:4px 0 0;line-height:1.45;overflow-wrap:anywhere;}
 .anki-deck-tile .anki-deck-tools-content button {min-height:34px;max-width:100%;overflow-wrap:anywhere;}
 .anki-deck-tile .anki-deck-tools-content details {overflow-wrap:anywhere;}
-#ankiSimplePublisher {display:none!important;} 
-body:has(#ankiSimplePublisher button) #ankiSimplePublisher {display:block!important;}
 #toastContainer {right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));width:min(360px,calc(100vw - 24px));}
 #toastContainer .toast-message {animation:slideInUp .2s ease;display:flex;align-items:flex-start;gap:12px;line-height:1.4;overflow-wrap:anywhere;white-space:normal;padding:10px 12px;font-weight:500;}
 #toastContainer .toast-message span {flex:1;min-width:0;}
@@ -1516,8 +1514,8 @@ body:has(#ankiSimplePublisher button) #ankiSimplePublisher {display:block!import
 </style>
 <div id="gate37" role="dialog" aria-label="AnkiSync access" aria-modal="true"><section>
 <svg width="46" height="46" viewBox="0 0 46 46"><rect width="46" height="46" rx="14" fill="#7359ea"/><path d="M9 17 23 10 37 17 23 24Z" fill="white"/><path d="m10 23 13 7 13-7M10 29l13 7 13-7" fill="none" stroke="white" stroke-width="3" stroke-linejoin="round"/></svg>
-<h1>AnkiSync <small>V37 · Dropbox</small></h1>
-<p>Study across devices. Your iPhone controls updates to the original deck.</p>
+<h1>AnkiSync <small>V38 · Dropbox</small></h1>
+<p>Study across devices. Update the original deck here after your devices finish syncing.</p>
 <label><input type="checkbox" id="personal37"> Remember me on this personal device</label>
 <small id="privacy37">Shared computer · Decks stay in memory for this tab. Sign out when finished.</small>
 <button id="go37" disabled>Continue with Dropbox</button>
@@ -1541,7 +1539,7 @@ body:has(#ankiSimplePublisher button) #ankiSimplePublisher {display:block!import
         <span id="ankisyncDisplayedRevision" class="text-xs font-semibold text-slate-400 whitespace-nowrap" aria-label="AnkiSync interface revision"></span>
         <script id="ankisync-display-revision">
                 const revision = document.querySelector('meta[name="ankisync-ui-revision"]').content;
-                document.getElementById('ankisyncDisplayedRevision').textContent = 'v' + revision + ' Web · Dropbox Enhanced';
+                document.getElementById('ankisyncDisplayedRevision').textContent = 'v' + revision + ' Web · Dropbox';
               </script>
       </div>
 
@@ -1577,9 +1575,9 @@ body:has(#view-study:not(.hidden)) #tools31{margin:0 0 6px}
 .anki-deck-tools summary{cursor:pointer}
 </style>
 <style>
-#tools31 #merge31,.manual34 {background:#087f68;color:white;font-weight:600;border-radius:12px;padding:10px 14px}
+.manual34 {background:#087f68;color:white;font-weight:600;border-radius:12px;padding:10px 14px}
 .manual34 {width:100%;font-size:14px;margin:2px 0 12px}
-.manual34:hover,#tools31 #merge31:hover {background:#096655}
+.manual34:hover {background:#096655}
 #tools31{flex-wrap:wrap}#tools31 output{overflow-wrap:anywhere}
 </style><section id="tools31">
   <output id="status31" role="status" aria-live="polite">Loading library…</output>
@@ -1588,10 +1586,7 @@ body:has(#view-study:not(.hidden)) #tools31{margin:0 0 6px}
   <button id="open31">Open local copy</button>
   <button id="folder31" hidden>Connect Dropbox</button>
   <button id="logout36" hidden>Sign out</button>
-  <select aria-label="Linked deck" id="deck32" hidden style="max-width:240px;color:inherit;background:inherit"></select>
 
-  <button id="merge31" hidden>Update .apkg</button>
-  <button id="leave31" hidden>Disconnect</button>
 </section>
     <div id="appTabBar" class="flex bg-slate-800/90 p-1.5 rounded-2xl border border-slate-700/60 mb-6 shadow-lg overflow-x-auto transition-all duration-300">
       <button onclick="switchTab('decks')" id="tab-btn-decks" class="tab-btn flex-1 min-w-[90px] py-2.5 px-3 rounded-xl font-medium text-sm flex items-center justify-center space-x-2 transition-all duration-200 bg-indigo-600 text-white shadow">
@@ -9108,8 +9103,7 @@ return {validate,list,check,h,keyOK,dev,vector,covers,validCards,merge,diff,fing
 // Checkpoint resides inside the original APKG. Immutable changes are the only
 // files V34 creates in AnkiSync-Changes/<key>. Reading never compacts a deck.
 globalThis.Manual34=(()=>{
-const publisher=null;
-const canUpdate=base=>!!publisher&&(!base?.publisher||base.publisher===publisher);
+const publisher='web-v38';
 const J=Journal33,{check,covers}=J;
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const digest=async blob=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');
@@ -9135,7 +9129,7 @@ async function readBase(link,parse,force=false){
     }
     a.hash=hash;link.key=a.key;link.base=a;link.last=null;
   }
-  link.stamp=signature(file);link.recheck=Date.now()+90000;return link.base;
+  link.baseRev=file.dropboxRevision;link.stamp=signature(file);link.recheck=Date.now()+90000;return link.base;
 }
 async function load(link,parse,force=false){
   const a=await readBase(link,parse,force),dir=link.dir;
@@ -9183,12 +9177,12 @@ async function load(link,parse,force=false){
     count:names.filter(n=>!eventAt(a.seen,n)).length,held:names.length-clean.length};
 }
 async function update(link,parse,build,guard){
-  check(publisher&&typeof link.file.replace==='function'&&typeof link.dir.removeVerified==='function','Only the designated iPhone can update the archive.');
+  check(publisher&&typeof link.file.replace==='function'&&typeof link.dir.removeVerified==='function','Open a linked Dropbox deck.');
   const r=await load(link,parse,true),a=link.base;
-  check(canUpdate(a),'Another iPhone owns this archive. No changes written.');
+  check(!a.publisher||a.publisher===publisher||/^[0-9a-f-]{36}$/i.test(a.publisher),'Unrecognized publisher. Check the archive version.');
   guard(r);
   check(r.cards.length,'An empty deck cannot replace the original.');
-  let hash=a.hash;
+  let hash=a.hash,committed;
   if(r.count||r.clean.some(n=>!a.receipts?.[n])){
     const blob=await build(r);
     const test=await parse(blob,link.name);
@@ -9198,11 +9192,11 @@ async function update(link,parse,build,guard){
     guard(r);
     if(link.backup)await link.backup(a.hash);
     guard(r);
-    await link.file.replace(blob,a.hash);
+    committed=await link.file.replace(blob,a.hash);
   }
   link.last=null;
   const verified=await readBase(link,parse,true);
-  check(verified.hash===hash&&sameCards(verified.cards,r.cards)&&covers(verified.seen,r.seen),'Original did not pass readback. Updates retained.');
+  check((!committed||link.baseRev===committed)&&verified.hash===hash&&sameCards(verified.cards,r.cards)&&covers(verified.seen,r.seen),'Original did not pass readback. Updates retained.');
   for(const n of r.clean){
     guard(r);
     check(verified.receipts?.[n]===r.receipts[n]&&await sha(await J.read(link.dir,n))===r.receipts[n],'Update changed. Cleanup paused.');
@@ -9214,7 +9208,7 @@ async function update(link,parse,build,guard){
   const left=await J.list(link.dir);
   return {written:hash!==a.hash,removed:r.clean.length,left:left.length,held:r.held};
 }
-return {load,readBase,update,digest,sha,publisher,canUpdate};
+return {load,readBase,update,digest,sha,publisher};
 })();
 
 globalThis.Dropbox36=(()=>{
@@ -9409,12 +9403,12 @@ globalThis.Dropbox36=(()=>{
      saved=new File([data],name,{lastModified:Date.parse(meta.server_modified)});revision=m.rev;
      Object.defineProperty(saved,'dropboxRevision',{value:revision});return saved;
    }};
-   if(Manual34.publisher)file.replace=async(blob,expected)=>{
+   file.replace=async(blob,expected)=>{
      active();check(saved&&await Manual34.digest(saved)===expected,'Source changed. Retry.');
      const rev=revision;
      check((await metadata()).rev===rev,'Dropbox revision changed. Retry.');
      const result=await upload({path,mode:{'.tag':'update',update:rev},autorename:false,strict_conflict:true,mute:true},blob);
-     saved=null;check(result.id===id&&result.rev,'Dropbox replacement unconfirmed. Updates retained.');
+     saved=null;check(result.id===id&&result.rev,'Dropbox replacement unconfirmed. Updates retained.');return result.rev;
    };
    function link(key){
      check(Journal33.keyOK(key),'Invalid deck ID.');
@@ -9440,7 +9434,7 @@ globalThis.Dropbox36=(()=>{
          catch(e){if(!e.conflict||await (await download(n)).data.text()!==text)throw e}
        }
      };
-     if(Manual34.publisher)dir.removeVerified=async(n,expected,hash)=>{
+     dir.removeVerified=async(n,expected,hash)=>{
        check(event(n)&&saved&&await Manual34.digest(saved)===hash,'Original unverified. Keeping changes.');
        const {meta,data}=await download(n);
        check(meta.rev&&await Manual34.digest(data)===expected&&(await metadata()).rev===revision,'Dropbox changed. Cleanup stopped.');
@@ -9504,10 +9498,7 @@ window.F31=(()=>{
   const studying=()=>!$('view-study').classList.contains('hidden')||!$('view-create').classList.contains('hidden');
   function status(text,error=false){
     $('status31').textContent=text;$('status31').dataset.error=String(error);
-    const ids=Object.keys(state()).filter(deck),select=$('deck32');
-    if(!ids.includes(active))active=ids[0]||'';
-    select.replaceChildren(...ids.map(id=>new Option(deck(id).name,id)));select.hidden=ids.length<2;select.value=active;
-    $('leave31').hidden=!links.has(active);$('merge31').hidden=!!window.shared37||!links.has(active)||!Manual34.canUpdate(links.get(active)?.base);
+    if(!links.has(active))active=links.keys().next().value||'';
     $('folder31').hidden=!Dropbox36.connected();$('folder31').textContent=Dropbox36.connected()?'Open Dropbox deck':'Connect Dropbox';$('logout36').hidden=false;$('logout36').textContent=Dropbox36.connected()?'Sign out':'Back to sign-in';
   }
   function tell(id,msg,err=false){
@@ -9607,10 +9598,11 @@ window.F31=(()=>{
   const M=Manual34,native=window.AnkiNative;
   async function saveRollback(link,hash){
 
-    check(idbDB,'Local backup storage unavailable. Original retained.');
+    check(window.shared37||idbDB,'Local backup storage unavailable. Original retained.');
     const file=await link.file.getFile();
     const blob=new Blob([await file.arrayBuffer()]);
     check(await M.digest(blob)===hash,'Original changed while saving recovery copy.');
+    if(window.shared37){link.backupBlob=blob;return}
     const key='rollback34:'+link.key;
     await new Promise((resolve,reject)=>{
       const tx=idbDB.transaction('state','readwrite');
@@ -9628,9 +9620,8 @@ window.F31=(()=>{
     });
   }
   async function downloadRollback(id){
-    const blob=await rollback(state()[id].key);
+    const blob=window.shared37?links.get(id)?.backupBlob:await rollback(state()[id].key);
     check(blob,'No recovery copy saved for this device yet.');
-    if(native)return native.exportApkg(blob,'Before-update-'+Date.now()+'.apkg');
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);
     a.download='Before-update-'+Date.now()+'.apkg';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
   }
@@ -9692,30 +9683,12 @@ window.F31=(()=>{
   }
   function syncLabel(link){
     if(!link.base)return 'Waiting for archive';
-    return archiveLabel(link.base)+(window.shared37?' · Session only':M.canUpdate(link.base)?' · Update here':M.publisher?' · Assigned to another iPhone':' · Update on iPhone')+' · Dropbox checked';
+    return archiveLabel(link.base)+' · Dropbox checked';
   }
-  async function checkArchive(id,compare=false){
-    if(busy){status('Another check is running. Try again shortly.');return}
+  function checkArchive(id){
     const link=links.get(id);if(!link)return;
-    active=id;
-    let other='';
-    if(compare){
-      other=prompt('Enter the 12-character archive code shown on your other device. This compares saved archives only.');
-      if(other===null)return;
-      other=other.trim().replace(/[- ]/g,'').toUpperCase();
-      if(!/^[0-9A-F]{12}$/.test(other)){status('Enter the 12 letters and digits after Archive.',true);return}
-    }
-    return run(async()=>{
-      tell(id,'Reading the original file again…');
-      link.recheck=0;link.last=null;dirty.add(id);
-      await syncOne(id);
-      if(other){
-        const match=other===link.base.hash.slice(0,12).toUpperCase();
-        const message=match?'Archive codes match. Pending edits are separate.':'Different archive codes. Keep both files and check the Dropbox folder before updating.';
-        tell(id,message+' '+messages.get(id),!match);
-        alert(message);
-      }
-    });
+    active=id;link.recheck=0;link.last=null;dirty.add(id);
+    return run(()=>syncOne(id));
   }
   async function rememberFloor(id,link){
     const s=state()[id],base=link.base;
@@ -9725,12 +9698,10 @@ window.F31=(()=>{
     await persist();
   }
   async function incorporate(id){
-    check(!window.shared37,'Use Remember me on your personal iPhone to retain a verified pre-update backup.');
-    check(M.canUpdate(links.get(id)?.base),'Use the designated iPhone to update this archive.');
     const link=links.get(id),d=deck(id);
     check(link&&d,'Connect the original deck folder first.');
     check(!studying(),'Return to Decks before updating.');
-    if(!confirm('Update '+link.name+' with available changes and remove only verified update files? Check your latest edits here first. The first rewrite assigns this archive to this iPhone.'))return;
+    if(!confirm('Update '+link.name+' with available changes and remove only verified update files? Check your latest edits here first.'+(window.shared37?' The backup lasts only for this session.':'')))return;
     tell(id,'Checking changes…');
     link.recheck=0;link.last=null;dirty.add(id);await refresh(id);
     const g=generation;
@@ -9744,7 +9715,7 @@ window.F31=(()=>{
     },guard);
     cache.delete(id);
     await rememberFloor(id,link);
-    tell(id,(outcome.written?'Updated ':'No rewrite needed · Verified ')+link.name+' · '+d.cards.length+(d.cards.length===1?' card · ':' cards · ')+outcome.removed+(outcome.removed===1?' update removed':' updates removed')+(outcome.left?' · '+outcome.left+' unverified or new files retained':' · No updates left locally')+' · '+syncLabel(link));
+    tell(id,(outcome.written?'Updated ':'No rewrite needed · Verified ')+link.name+' · '+d.cards.length+(d.cards.length===1?' card · ':' cards · ')+outcome.removed+(outcome.removed===1?' update removed':' updates removed')+(outcome.left?' · '+outcome.left+' unverified or new files retained':' · No pending update files')+' · '+syncLabel(link));
   }
   function manual(id){
     if(busy){status('Still checking changes. Try Update again in a moment.');return}
@@ -9824,27 +9795,26 @@ window.F31=(()=>{
     text.className='text-xs text-slate-400 py-2';
     text.textContent=messages.get(id)||(links.has(id)?'Checking journal…':'Reconnect Dropbox');
     parent.parentElement.before(text);
-    if(links.has(id)){
-      if(!window.shared37&&M.canUpdate(links.get(id).base)){
-      const button=document.createElement('button');button.className='manual34';button.textContent='Update .apkg';
-      button.onclick=()=>manual(id);parent.parentElement.before(button);
-      }
-      for(const compare of [false,true]){
-        const control=document.createElement('button');control.type='button';
-        control.textContent=compare?'Compare archive codes':'Check archive now';
-        control.className='text-xs text-indigo-300 p-2 underline';
-        control.onclick=()=>checkArchive(id,compare);
-        if(compare)parent.appendChild(control);else parent.parentElement.before(control);
-      }
-      if(M.publisher&&!window.shared37){
-        const recovery=document.createElement('button');recovery.className='text-xs text-indigo-300 p-2';
-        recovery.textContent='Export pre-update backup';recovery.onclick=()=>run(()=>downloadRollback(id));parent.appendChild(recovery);
-      }
+    if(!links.has(id))return;
+    function action(label,fn,main=false){
+      const b=document.createElement('button');b.type='button';b.textContent=label;
+      b.className=main?'manual34':'text-xs text-indigo-300 p-2 underline';
+      b.onclick=fn;
+      if(main)parent.parentElement.before(b);else parent.appendChild(b);
     }
+    action('Update .apkg',()=>manual(id),true);
+    action('Export pre-update backup',()=>run(()=>downloadRollback(id)));
+    action('Refresh from Dropbox',()=>checkArchive(id));
+    action('Disconnect',()=>run(async()=>{
+      await syncOne(id);
+      check(!state()[id]?.pending,'Changes waiting. Try again after syncing.');
+      links.delete(id);cache.delete(id);await remembered(id,null);
+      tell(id,'Disconnected · Local copy');renderDecks();
+    }));
   }
   function boot(){
     ready=true;
-    status('Connect Dropbox to share changes. Only the iPhone app can update the original .apkg.');
+    status('Connect Dropbox to share changes. Update the original deck here after your devices finish syncing.');
     $('logout36').onclick=()=>busy?status('Finishing a check. Please tap Sign out again in a moment.'):run(async()=>{
       if(links.size){
         try{for(const id of links.keys())await syncOne(id)}
@@ -9862,12 +9832,6 @@ window.F31=(()=>{
     };
 
     $('folder31').onclick=()=>run(()=>connect());
-    $('deck32').onchange=e=>{active=e.target.value;status(messages.get(active)||'Reconnect Dropbox')};
-    $('merge31').onclick=()=>manual(active);
-    $('leave31').onclick=()=>run(async()=>{
-      const id=active;links.delete(id);cache.delete(id);
-      await remembered(id,null);tell(id,'Disconnected · Local changes kept');renderDecks();
-    });
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)for(const link of links.values())link.recheck=0;clearTimeout(timer);all()});
     let live=false;
     const report=msg=>{live=msg==='Watching Dropbox';$('signal37').textContent=(window.shared37?'Shared · ':'Personal · ')+msg};
