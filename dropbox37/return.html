@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Return to AnkiSync</title>
+<style>body{background:#10182c;color:#eef2ff;margin:16vh auto;max-width:28rem;padding:24px;font:17px/1.55 system-ui}a{color:#a5f3fc}</style>
+<h1>AnkiSync</h1><p id="msg">Completing Dropbox sign-in…</p><a hidden id="back">Return to AnkiSync</a>
+<script>
+const p=new URLSearchParams(location.search),state=p.get('state'),msg=document.querySelector('#msg'),back=document.querySelector('#back');
+history.replaceState(null,'',location.pathname);
+try {
+ if(!state||!(/^(web|ios)\.[A-Za-z0-9_-]{43}$/.test(state)))throw Error();
+ const result={state,code:p.get('code')||'',error:p.get('error')||''};
+ if(state.startsWith('ios.')){
+   back.href='ankisync37://oauth/finish?'+new URLSearchParams(result);
+   back.hidden=false;msg.textContent='Tap below if your iPhone or iPad does not return automatically.';
+   location.replace(back.href);
+ }else{
+   const pending=JSON.parse(sessionStorage.getItem('as37.pending'));
+   if(pending?.state!==state||Date.now()-pending.at>600000)throw Error();
+   sessionStorage.setItem('as37.result',JSON.stringify(result));location.replace('./');
+ }
+}catch{msg.textContent='Sign-in request expired or blocked. Open AnkiSync and try again in the same tab.';back.href='./';back.hidden=false}
+</script></html>
