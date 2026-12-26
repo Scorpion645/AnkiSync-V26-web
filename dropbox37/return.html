@@ -14,7 +14,7 @@ try {
  }else{
    const pending=JSON.parse(sessionStorage.getItem('as37.pending'));
    if(pending?.state!==state||Date.now()-pending.at>600000)throw Error();
-   sessionStorage.setItem('as37.result',JSON.stringify(result));location.replace('./');
+   sessionStorage.setItem('as37.result',JSON.stringify(result));location.replace(pending.page40===true?'./V40.html':'./');
  }
 }catch{msg.textContent='Sign-in request expired or blocked. Open AnkiSync and try again in the same tab.';back.href='./';back.hidden=false}
 </script></html>
